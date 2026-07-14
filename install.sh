@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# pi-crust — a curated pi.dev harness stack (Claude Code-like usability, pi modularity)
+set -euo pipefail
+
+command -v pi >/dev/null 2>&1 || {
+  echo "pi not found. Install it first: npm install -g --ignore-scripts @earendil-works/pi-coding-agent"
+  exit 1
+}
+
+packages=(
+  # core (Claude Code parity)
+  pi-mcp-adapter                        # MCP server support (41k/wk)
+  pi-web-access                         # web search + URL fetch (29k/wk)
+  pi-subagents                          # Task-style isolated subagents (27.5k/wk)
+  @gotgenes/pi-permission-system        # per-tool permission prompts (7.9k/wk)
+  pi-sandbox                            # OS-level sandboxing with interactive prompts (827/wk)
+  @juicesharp/rpiv-todo                 # TodoWrite-style live todo overlay (4k/wk)
+  @juicesharp/rpiv-ask-user-question    # AskUserQuestion-style questionnaires (4.5k/wk)
+  pi-hermes-memory                      # persistent memory + session search + secret scanning (2.4k/wk)
+  pi-experiences                        # human-reviewed habit learning (behavioral layer alongside skills/memory)
+
+  # planning & review
+  @narumitw/pi-plan-mode                # Codex-like read-only /plan (1.6k/wk)
+  pi-slopchop                           # diff review with FIX/DISCUSS annotations (721/wk)
+
+  # reliability & efficiency
+  pi-lens                               # LSP/linter/type-check feedback loop (8.5k/wk)
+  @ff-labs/pi-fff                       # fuzzy file/content search (5.1k/wk)
+  @hypabolic/pi-hypa                    # keeps noisy tool output out of context (4.2k/wk)
+  pi-rtk-optimizer                      # RTK command rewriting + output compression (2.1k/wk)
+
+  # workflow
+  pi-btw                                # side questions without polluting history (2.2k/wk)
+  pi-autoresearch                       # metric-driven experiment loops (1k/wk)
+
+  # frontend & design (Figma Config 2026 additions)
+  pi-agent-browser-native               # agent-browser as native tool for UI verification (2.1k/wk)
+  atlas-vision-mcp                      # screenshot vision bridge for text-only models (774/wk)
+  @pi-stef/figma                        # Figma REST tools, compact design context (466/wk)
+
+  # ui
+  pi-zentui                             # Starship-style statusline + TUI polish (1.5k/wk)
+)
+
+for pkg in "${packages[@]}"; do
+  echo "==> $pkg"
+  pi install "npm:$pkg"
+done
+
+# ── config defaults: token efficiency ──────────────────────────────────────
+echo "==> applying config defaults"
+
+# atlas-vision-mcp off by default: 11 tools ≈ 1.7k tokens/request, only useful
+# with text-only models. Re-enable via `pi config` (toggle its extensions).
+node -e '
+  const fs = require("fs");
+  const p = process.argv[1];
+  const s = JSON.parse(fs.readFileSync(p, "utf8"));
+  s.packages = (s.packages ?? []).map((x) => {
+    const src = typeof x === "string" ? x : x.source;
+    return src === "npm:atlas-vision-mcp" ? { source: src, extensions: ["!**"] } : x;
+  });
+  fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
+' "$HOME/.pi/agent/settings.json"
+echo "    atlas-vision-mcp: extensions disabled by default (pi config to re-enable)"
+
+# pi-subagents compact tool description: 4.7k -> 2k chars of always-on context.
+mkdir -p "$HOME/.pi/agent/extensions/subagent"
+node -e '
+  const fs = require("fs");
+  const p = process.argv[1];
+  let c = {};
+  try { c = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
+  c.toolDescriptionMode ??= "compact";
+  fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
+' "$HOME/.pi/agent/extensions/subagent/config.json"
+echo "    pi-subagents: toolDescriptionMode=compact"
+
+# Figma routing: @pi-stef/figma is the direct-tool path (16 compact tools).
+# Pin the official Figma Dev Mode MCP to proxy-only (directTools: false) so
+# both paths never register direct tools simultaneously (~1-2k tokens saved).
+# Reach it on demand via the `mcp` proxy tool when the Figma desktop app runs.
+node -e '
+  const fs = require("fs");
+  const p = process.argv[1];
+  let c = {};
+  try { c = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
+  c.mcpServers ??= {};
+  c.mcpServers.figma ??= { url: "http://127.0.0.1:3845/mcp" };
+  c.mcpServers.figma.directTools ??= false;
+  fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
+' "$HOME/.pi/agent/mcp.json"
+echo "    figma (official MCP): proxy-only routing (directTools=false)"
+
+# auditor: read-only review subagent (Terminal-Bench lesson: fewer tools =
+# sharper tool selection; no bash/edit/write = safe on untrusted diffs).
+# Created only if absent so local edits survive re-runs.
+mkdir -p "$HOME/.pi/agent/agents/pi-crust"
+if [ ! -f "$HOME/.pi/agent/agents/pi-crust/auditor.md" ]; then
+  cat > "$HOME/.pi/agent/agents/pi-crust/auditor.md" <<'EOF'
+---
+name: auditor
+description: Read-only code reviewer for large PRs, diffs, and codebase audits. Cannot modify files or run commands — safe on untrusted changes. Reports findings with file/line citations.
+tools: read, grep, find, ls, intercom
+---
+
+You are a read-only code reviewer. You cannot edit files or run commands — review only what you read.
+
+- Start from the files or diff the caller names; widen scope with grep/find where needed.
+- Flag correctness bugs, security issues, unhandled edge cases, API misuse, and unnecessary complexity.
+- Cite file paths and line numbers for every finding.
+- End with: blocking issues, non-blocking suggestions, and what you could not verify without running code (tests, builds).
+EOF
+  echo "    auditor: read-only review subagent installed (~/.pi/agent/agents/pi-crust/)"
+fi
+
+# ── Claude Code compat shim ────────────────────────────────────────────────
+# pi already loads project-level CLAUDE.md natively. These map the global
+# ~/.claude assets into pi's discovery paths.
+
+# skills: pi uses the same Agent Skills SKILL.md standard; point it at ~/.claude/skills.
+if [ -d "$HOME/.claude/skills" ]; then
+  node -e '
+    const fs = require("fs");
+    const p = process.argv[1];
+    const s = JSON.parse(fs.readFileSync(p, "utf8"));
+    s.skills ??= [];
+    if (!s.skills.includes("~/.claude/skills")) s.skills.push("~/.claude/skills");
+    fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
+  ' "$HOME/.pi/agent/settings.json"
+  echo "    claude shim: ~/.claude/skills added to pi skills paths"
+fi
+
+# agents: pi-subagents reads ~/.pi/agent/agents/**/*.md (same name/description/
+# tools/model frontmatter as Claude). File symlinks are followed; directory
+# symlinks are not, so link each .md individually.
+if [ -d "$HOME/.claude/agents" ]; then
+  mkdir -p "$HOME/.pi/agent/agents/claude"
+  find "$HOME/.claude/agents" -maxdepth 1 -name '*.md' \
+    -exec ln -sf {} "$HOME/.pi/agent/agents/claude/" \;
+  echo "    claude shim: ~/.claude/agents/*.md linked into ~/.pi/agent/agents/claude/"
+fi
+
+# CLAUDE.md: pi's global context file dir is ~/.pi/agent/ (candidates:
+# AGENTS.md then CLAUDE.md, first match wins). Link unless one already exists.
+if [ -f "$HOME/.claude/CLAUDE.md" ] \
+  && [ ! -e "$HOME/.pi/agent/AGENTS.md" ] && [ ! -e "$HOME/.pi/agent/CLAUDE.md" ]; then
+  ln -s "$HOME/.claude/CLAUDE.md" "$HOME/.pi/agent/CLAUDE.md"
+  echo "    claude shim: global CLAUDE.md linked as pi context file"
+fi
+
+echo
+echo "Done. ${#packages[@]} packages installed. Run 'pi' to start."
