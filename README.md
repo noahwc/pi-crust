@@ -12,11 +12,26 @@ A curated [pi.dev](https://pi.dev) harness stack, loosely modeled on [LazyPi](ht
 
 Re-run anytime; `pi install` skips what's already installed.
 
+## Prerequisites (manual)
+
+The script checks these and exits if missing:
+
+- **pi >= 0.80** — `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` (`--ignore-scripts` per pi's supply-chain guidance). Older pi lacks the `pi-ai/compat` export that pi-web-access, pi-hermes-memory, and pi-experiences import. If you have pi under multiple node installs (nvm + homebrew), upgrade the one that wins on `PATH` — `head -1 $(which pi)` is `#!/usr/bin/env node`, so pi runs under your PATH node.
+- **Node.js 22.19+** — pi-experiences' engine floor; the script's config steps also use `node`.
+- **ripgrep** — `brew install ripgrep`. pi's builtin `grep` tool spawns `rg`, and pi-rtk-optimizer groups `rg` results.
+
+Good to know before first run:
+
+- **npm `min-release-age` guards can block young packages** — e.g. pi-experiences' first release is days old, so a `min-release-age=7` in `~/.npmrc` yields `ENOVERSIONS`. The script continues past per-package failures and lists them at the end; re-run later rather than weakening the guard.
+- **First boot is slow (~4 min)** — one-time indexing (hermes session index, fff cache, TS extension transpile). Subsequent boots take seconds.
+- **Figma MCP connection errors at boot are harmless** — the official Dev Mode server (127.0.0.1:3845) is only up while the Figma desktop app runs.
+
 The script also applies token-efficiency config defaults:
 
 - **atlas-vision-mcp disabled by default** (`extensions: ["!**"]` in `~/.pi/agent/settings.json`) — its 11 tools cost ~1.7k tokens per request and only help text-only models. Re-enable via `pi config`.
 - **pi-subagents compact tool description** (`~/.pi/agent/extensions/subagent/config.json`) — halves its ~4.7k-char always-on tool description.
 - **Official Figma MCP pinned to proxy-only** (`directTools: false` in `~/.pi/agent/mcp.json`) — @pi-stef/figma is the direct-tool path; the official Dev Mode server stays reachable through the `mcp` proxy tool without registering its ~10 tool schemas alongside.
+- **Native module rebuild** — `npm rebuild better-sqlite3` in `~/.pi/agent/npm` so hermes' sqlite binding matches the node ABI pi actually runs under (nvm/homebrew node mismatches otherwise break live session indexing at boot).
 
 It also shims your Claude Code assets into pi (each step skipped if the source doesn't exist):
 
@@ -28,7 +43,6 @@ And it installs an **`auditor` subagent** (`~/.pi/agent/agents/pi-crust/auditor.
 
 Recommended (manual, from the official pi docs):
 
-- Install pi itself with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` — pi's supply-chain hardening guidance; it needs no lifecycle scripts.
 - Add `export PI_CACHE_RETENTION=long` to your shell profile — extended prompt caching where the provider supports it, cheaper long sessions.
 - Global conventions live in `~/.pi/agent/AGENTS.md` (pi also walks up parent dirs for `AGENTS.md`/`CLAUDE.md`).
 - Read-only top-level sessions: `alias pi-review='pi --tools read,grep,find,ls'` — no write/edit/bash, safer and leaner for large PR review.
@@ -84,7 +98,8 @@ Recommended (manual, from the official pi docs):
 
 ## Setup notes
 
-- **Figma access is dual-path**: register Figma's official Dev Mode MCP server with pi-mcp-adapter for deep design context; use @pi-stef/figma for quick token-lean reads (needs a PAT in `~/.pi/sf/figma/config.json`, chmod 600).
+- **Figma access is dual-path**: register Figma's official Dev Mode MCP server with pi-mcp-adapter for deep design context; use @pi-stef/figma for quick token-lean reads (needs a PAT in `~/.pi/sf/figma/config.json`, chmod 600 — manual).
+- **Model auth is manual**: run `pi` once and use `/login`, or set provider API keys in your environment — the script doesn't touch `~/.pi/agent/auth.json`.
 
 ## Known overlaps
 

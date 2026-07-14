@@ -7,6 +7,28 @@ command -v pi >/dev/null 2>&1 || {
   exit 1
 }
 
+command -v node >/dev/null 2>&1 || {
+  echo "node not found. Install Node.js 20+ first (this script and pi itself need it)."
+  exit 1
+}
+
+command -v rg >/dev/null 2>&1 || {
+  echo "ripgrep (rg) not found. pi's grep tool and pi-rtk-optimizer depend on it."
+  echo "Install it first: brew install ripgrep"
+  exit 1
+}
+
+# pi >= 0.80 required: pi-web-access, pi-hermes-memory, and pi-experiences
+# import @earendil-works/pi-ai/compat, which older pi builds don't export.
+pi_version=$(pi --version)
+case "$pi_version" in
+  0.[0-7]*.*)
+    echo "pi $pi_version is too old (< 0.80). Upgrade first:"
+    echo "  npm install -g --ignore-scripts @earendil-works/pi-coding-agent"
+    exit 1
+    ;;
+esac
+
 packages=(
   # core (Claude Code parity)
   pi-mcp-adapter                        # MCP server support (41k/wk)
@@ -42,10 +64,18 @@ packages=(
   pi-zentui                             # Starship-style statusline + TUI polish (1.5k/wk)
 )
 
+failed=()
 for pkg in "${packages[@]}"; do
   echo "==> $pkg"
-  pi install "npm:$pkg"
+  pi install "npm:$pkg" || failed+=("$pkg")
 done
+
+# Native modules (better-sqlite3 via pi-hermes-memory) must match the node ABI
+# that pi runs under (`#!/usr/bin/env node`). If npm on PATH differs from the
+# node that built them (e.g. nvm vs homebrew), boot fails with
+# NODE_MODULE_VERSION mismatch — rebuild against the PATH node.
+echo "==> rebuilding native modules against $(node --version)"
+(cd "$HOME/.pi/agent/npm" && npm rebuild better-sqlite3 >/dev/null 2>&1) || true
 
 # ── config defaults: token efficiency ──────────────────────────────────────
 echo "==> applying config defaults"
@@ -150,4 +180,10 @@ if [ -f "$HOME/.claude/CLAUDE.md" ] \
 fi
 
 echo
-echo "Done. ${#packages[@]} packages installed. Run 'pi' to start."
+if [ "${#failed[@]}" -gt 0 ]; then
+  echo "WARNING: ${#failed[@]} package(s) failed to install:"
+  printf '  - %s\n' "${failed[@]}"
+  echo "If npm reported ENOVERSIONS, an npm min-release-age guard (~/.npmrc) is"
+  echo "blocking versions younger than the configured window — re-run later."
+fi
+echo "Done. $(( ${#packages[@]} - ${#failed[@]} ))/${#packages[@]} packages installed. Run 'pi' to start."
