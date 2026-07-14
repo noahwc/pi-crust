@@ -36,8 +36,8 @@ packages=(
   pi-subagents                          # Task-style isolated subagents (27.5k/wk)
   @gotgenes/pi-permission-system        # per-tool permission prompts (7.9k/wk)
   pi-sandbox                            # OS-level sandboxing with interactive prompts (827/wk)
-  @juicesharp/rpiv-todo                 # TodoWrite-style live todo overlay (4k/wk)
-  @juicesharp/rpiv-ask-user-question    # AskUserQuestion-style questionnaires (4.5k/wk)
+  @xaccefy/pi-xtodo                     # simplified multi-step todo tracking (600/wk)
+  @xynogen/pix-ask                      # structured questionnaire UI for ask_user (600/wk)
   pi-hermes-memory                      # persistent memory + session search + secret scanning (2.4k/wk)
   pi-experiences                        # human-reviewed habit learning (behavioral layer alongside skills/memory)
 
@@ -50,6 +50,7 @@ packages=(
   @ff-labs/pi-fff                       # fuzzy file/content search (5.1k/wk)
   @hypabolic/pi-hypa                    # keeps noisy tool output out of context (4.2k/wk)
   pi-rtk-optimizer                      # RTK command rewriting + output compression (2.1k/wk)
+  pi-opencode-go-cache                  # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
 
   # workflow
   pi-btw                                # side questions without polluting history (2.2k/wk)
@@ -80,19 +81,21 @@ echo "==> rebuilding native modules against $(node --version)"
 # ── config defaults: token efficiency ──────────────────────────────────────
 echo "==> applying config defaults"
 
-# atlas-vision-mcp off by default: 11 tools ≈ 1.7k tokens/request, only useful
-# with text-only models. Re-enable via `pi config` (toggle its extensions).
+# Heavy tools off by default: atlas-vision-mcp (1.7k tokens), 
+# pi-agent-browser-native (4k tokens), @pi-stef/figma, and pi-autoresearch. 
+# Re-enable via `pi config`.
 node -e '
   const fs = require("fs");
   const p = process.argv[1];
   const s = JSON.parse(fs.readFileSync(p, "utf8"));
+  const disabled = ["npm:atlas-vision-mcp", "npm:pi-agent-browser-native", "npm:@pi-stef/figma", "npm:pi-autoresearch"];
   s.packages = (s.packages ?? []).map((x) => {
     const src = typeof x === "string" ? x : x.source;
-    return src === "npm:atlas-vision-mcp" ? { source: src, extensions: ["!**"] } : x;
+    return disabled.includes(src) ? { source: src, extensions: ["!**"] } : x;
   });
   fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
 ' "$HOME/.pi/agent/settings.json"
-echo "    atlas-vision-mcp: extensions disabled by default (pi config to re-enable)"
+echo "    Heavy/Situational tools (atlas-vision-mcp, pi-agent-browser-native, @pi-stef/figma, pi-autoresearch): extensions disabled by default (pi config to re-enable)"
 
 # pi-subagents compact tool description: 4.7k -> 2k chars of always-on context.
 mkdir -p "$HOME/.pi/agent/extensions/subagent"

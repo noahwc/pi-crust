@@ -28,7 +28,7 @@ Good to know before first run:
 
 The script also applies token-efficiency config defaults:
 
-- **atlas-vision-mcp disabled by default** (`extensions: ["!**"]` in `~/.pi/agent/settings.json`) — its 11 tools cost ~1.7k tokens per request and only help text-only models. Re-enable via `pi config`.
+- **Heavy/Situational tools disabled by default** (`extensions: ["!**"]` in `~/.pi/agent/settings.json`) — `pi-agent-browser-native` (~4k tokens), `atlas-vision-mcp` (~1.7k tokens), `@pi-stef/figma`, and `pi-autoresearch` are disabled by default to save context window. Re-enable them via `pi config` mid-session when needed. *(Note: autonomous lazy-loading via tools like `pi-lazy-extensions` exists, but is currently too new for the pi-crust stack).*
 - **pi-subagents compact tool description** (`~/.pi/agent/extensions/subagent/config.json`) — halves its ~4.7k-char always-on tool description.
 - **Official Figma MCP pinned to proxy-only** (`directTools: false` in `~/.pi/agent/mcp.json`) — @pi-stef/figma is the direct-tool path; the official Dev Mode server stays reachable through the `mcp` proxy tool without registering its ~10 tool schemas alongside.
 - **Native module rebuild** — `npm rebuild better-sqlite3` in `~/.pi/agent/npm` so hermes' sqlite binding matches the node ABI pi actually runs under (nvm/homebrew node mismatches otherwise break live session indexing at boot).
@@ -47,8 +47,9 @@ Recommended (manual, from the official pi docs):
 - Global conventions live in `~/.pi/agent/AGENTS.md` (pi also walks up parent dirs for `AGENTS.md`/`CLAUDE.md`).
 - Read-only top-level sessions: `alias pi-review='pi --tools read,grep,find,ls'` — no write/edit/bash, safer and leaner for large PR review.
 - Route models per workload: strong model + `--thinking high` for architecture/debugging, cheap model for routine edits (per-run: `/run worker[model=claude-haiku-4-5] "..."`, or pin `subagents.defaultModel` in settings). Compaction is already on by default (summarizes at the context limit, keeps the last ~20k tokens), so long cheap-model loops don't hit a quality cliff.
+- **OpenCode Go**: after `pi install`, run `/login` → **Use a subscription** → **OpenCode Go** and paste your API key. `pi-opencode-go-cache` then automatically stamps prompt caching on every request — no env vars or `models.json` overrides needed.
 
-## The stack (21 packages)
+## The stack (22 packages)
 
 ### Core — Claude Code parity
 
@@ -58,9 +59,9 @@ Recommended (manual, from the official pi docs):
 | pi-web-access                      | 29k   | Web search + URL fetch                                                                                                                                                                                                     |
 | pi-subagents                       | 27.5k | Isolated subagents (Task-tool equivalent)                                                                                                                                                                                  |
 | @gotgenes/pi-permission-system     | 7.9k  | Per-tool permission prompts (pi is YOLO by default)                                                                                                                                                                        |
-| @juicesharp/rpiv-ask-user-question | 4.5k  | Structured questions to the user                                                                                                                                                                                           |
+| @xynogen/pix-ask                   | 600   | Structured questions to the user                                                                                                                                                                                           |
 | pi-sandbox                         | 827   | OS-level sandboxing (Claude Code sandbox equivalent) — prompts alone don't contain an approved command; chosen over pi-landstrip (2.3k, Linux Landlock only)                                                               |
-| @juicesharp/rpiv-todo              | 4k    | Live todo overlay (TodoWrite equivalent)                                                                                                                                                                                   |
+| @xaccefy/pi-xtodo                  | 600   | Simplified multi-step todo tracking                                                                                                                                                                                        |
 | pi-hermes-memory                   | 2.4k  | Persistent memory + session search + secret scanning                                                                                                                                                                       |
 | pi-experiences                     | ~700  | Human-reviewed habit learning — proposes "When → Do" habits from repeated corrections, nothing activates without approval. Complements hermes (facts) with behavior. Caveat: brand-new research package, single maintainer |
 
@@ -79,6 +80,7 @@ Recommended (manual, from the official pi docs):
 | @ff-labs/pi-fff    | 5.1k  | Fuzzy file/content search — fills Claude Code's @-file-mention ergonomics |
 | @hypabolic/pi-hypa | 4.2k  | Keeps noisy tool output out of context                                    |
 | pi-rtk-optimizer   | 2.1k  | RTK command rewriting + tool output compression                           |
+| pi-opencode-go-cache | 112 | Prompt caching for OpenCode Go models (deepseek, mimo, kimi, qwen, minimax) — stamps `prompt_cache_key`, 24h retention, and `cache_control` breakpoints; 80–95% input savings on long sessions |
 
 ### Workflow & UI
 
@@ -100,8 +102,10 @@ Recommended (manual, from the official pi docs):
 
 - **Figma access is dual-path**: register Figma's official Dev Mode MCP server with pi-mcp-adapter for deep design context; use @pi-stef/figma for quick token-lean reads (needs a PAT in `~/.pi/sf/figma/config.json`, chmod 600 — manual).
 - **Model auth is manual**: run `pi` once and use `/login`, or set provider API keys in your environment — the script doesn't touch `~/.pi/agent/auth.json`.
+- **Token usage analysis** - Use `pi -e npm:pi-token-burden` to get a breakdown of token usage by package.
 
 ## Known overlaps
 
 - **pi-hypa vs pi-rtk-optimizer** — both touch tool-output size (hypa hides output from context; rtk-optimizer rewrites/compresses commands). Complementary in principle; if you see doubled behavior or conflicts, drop rtk-optimizer first.
 - **pi-zentui vs plan-mode statusline** — @narumitw/pi-plan-mode emits plan state to the statusline; verify zentui renders it.
+- **pi-opencode-go-cache vs `PI_CACHE_RETENTION=long`** — the env var gets you `prompt_cache_retention` and `prompt_cache_key`, but not `cache_control` breakpoints (pi-ai only stamps those when `cacheControlFormat: "anthropic"` is set in model compat, and opencode-go models don't). The extension sets all three knobs for every opencode-go model. They're additive, not conflicting — keep both.
