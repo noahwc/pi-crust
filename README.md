@@ -10,7 +10,7 @@ A curated [pi.dev](https://pi.dev) harness stack, loosely modeled on [LazyPi](ht
 ./install.sh
 ```
 
-Re-run anytime; `pi install` skips what's already installed.
+Re-run anytime; `pi install` skips what's already installed. Every package is **pinned to an exact version** — the last stack verified end-to-end (clean install + boot + model call). To upgrade, bump a pin, re-run, and re-verify.
 
 ## Prerequisites (manual)
 
@@ -22,7 +22,7 @@ The script checks these and exits if missing:
 
 Good to know before first run:
 
-- **npm `min-release-age` guards can block young packages** — e.g. pi-experiences' first release is days old, so a `min-release-age=7` in `~/.npmrc` yields `ENOVERSIONS`. The script continues past per-package failures and lists them at the end; re-run later rather than weakening the guard.
+- **The script installs a `min-release-age=7` guard** — it copies the repo's [.npmrc](.npmrc) to `~/.pi/agent/npm/.npmrc`, so nothing published in the last 7 days resolves into the agent. Needs npm ≥ 11.12 to enforce; older npm prints `Unknown project config "min-release-age"` and ignores it (harmless). The gate also blocks exact pins younger than 7 days (`ETARGET … with a date before …`), so the install loop retries a blocked pin once with `npm_config_min_release_age=0` — the pin itself is the verified control — while the guard stays active for floating transitive deps and everything else.
 - **First boot is slow (~4 min)** — one-time indexing (hermes session index, fff cache, TS extension transpile). Subsequent boots take seconds.
 - **Figma MCP connection errors at boot are harmless** — the official Dev Mode server (127.0.0.1:3845) is only up while the Figma desktop app runs.
 
@@ -102,6 +102,8 @@ Recommended (manual, from the official pi docs):
 
 - **Figma access is dual-path**: register Figma's official Dev Mode MCP server with pi-mcp-adapter for deep design context; use @pi-stef/figma for quick token-lean reads (needs a PAT in `~/.pi/sf/figma/config.json`, chmod 600 — manual).
 - **Model auth is manual**: run `pi` once and use `/login`, or set provider API keys in your environment — the script doesn't touch `~/.pi/agent/auth.json`.
+- **Update notifications + changelogs**: the script installs `extensions/updates.ts` into `~/.pi/agent/extensions/` — on startup it checks every installed package against npm's latest dist-tag (fire-and-forget, never delays boot; silent offline) and shows a one-line notice when pins trail the registry. `/updates` opens a full-screen pager over the outdated packages (or `/updates <pkg>` directly): arrow keys scroll the full release notes between your installed version and latest (GitHub releases, npm publish dates as fallback), ←/→ switch packages, `u` upgrades — re-pinning settings.json to the exact new version (bump the install.sh pin to match) — and `q` closes. Named `/updates` because `/changelog` is a pi builtin. No unattended auto-install — upgrades stay explicit and pinned. Ecosystem alternatives vetted: pi-updater (117/wk) wraps pi's native update banner into an install prompt but has no changelogs and auto-installs latest, which fights the pin policy; @pi-unipi/updater (70/wk) is Unipi-only.
+- **Local models via [oMLX](https://github.com/jundot/omlx)**: the script installs `extensions/omlx.ts` into `~/.pi/agent/extensions/` — an async extension factory that fetches `/v1/models` from `$OMLX_URL` on every pi boot and registers the provider dynamically. Opt-in: add `export OMLX_URL=http://127.0.0.1:8090` (or wherever your server runs) to your shell profile; without it the extension does nothing. New models appear in `/model` on the next boot with no config edits; when the server is down it's a silent no-op. Context windows come from `max_model_len`; non-chat utilities (OCR/embeddings) are filtered out. Notes: the dummy `apiKey: "omlx"` is required for keyless local servers to show in `/model`; compat is pinned to `system` role + `max_tokens` for MLX chat templates; flip `reasoning: false` in the extension if you serve a thinking model. Ecosystem alternative if you outgrow it: `@hypabolic/crossbar` (310/wk, pi-hypa's author) — generic Ollama/LM Studio/any-OpenAI-server connector with in-TUI onboarding.
 - **Token usage analysis** - Use `pi -e npm:pi-token-burden` to get a breakdown of token usage by package.
 
 ## Known overlaps

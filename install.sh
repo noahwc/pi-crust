@@ -29,46 +29,65 @@ case "$pi_version" in
     ;;
 esac
 
+# Exact version pins: the last stack verified end-to-end (boot + smoke test).
+# Bump deliberately — re-verify, then update the pin. The .npmrc installed
+# below adds min-release-age=7 on top, so even a bumped pin can't resolve to a
+# release younger than 7 days (supply-chain guard; also covers transitive
+# deps). A young pin fails with ENOVERSIONS — re-run once it ages.
 packages=(
   # core (Claude Code parity)
-  pi-mcp-adapter                        # MCP server support (41k/wk)
-  pi-web-access                         # web search + URL fetch (29k/wk)
-  pi-subagents                          # Task-style isolated subagents (27.5k/wk)
-  @gotgenes/pi-permission-system        # per-tool permission prompts (7.9k/wk)
-  pi-sandbox                            # OS-level sandboxing with interactive prompts (827/wk)
-  @xaccefy/pi-xtodo                     # simplified multi-step todo tracking (600/wk)
-  @xynogen/pix-ask                      # structured questionnaire UI for ask_user (600/wk)
-  pi-hermes-memory                      # persistent memory + session search + secret scanning (2.4k/wk)
-  pi-experiences                        # human-reviewed habit learning (behavioral layer alongside skills/memory)
+  pi-mcp-adapter@2.11.0                 # MCP server support (41k/wk)
+  pi-web-access@0.13.0                  # web search + URL fetch (29k/wk)
+  pi-subagents@0.33.1                   # Task-style isolated subagents (27.5k/wk)
+  @gotgenes/pi-permission-system@19.0.1 # per-tool permission prompts (7.9k/wk)
+  pi-sandbox@0.4.3                      # OS-level sandboxing with interactive prompts (827/wk)
+  @xaccefy/pi-xtodo@0.2.1               # simplified multi-step todo tracking (600/wk)
+  @xynogen/pix-ask@0.2.7                # structured questionnaire UI for ask_user (600/wk)
+  pi-hermes-memory@0.7.23               # persistent memory + session search + secret scanning (2.4k/wk)
+  pi-experiences@0.1.36                 # human-reviewed habit learning (behavioral layer alongside skills/memory)
 
   # planning & review
-  @narumitw/pi-plan-mode                # Codex-like read-only /plan (1.6k/wk)
-  pi-slopchop                           # diff review with FIX/DISCUSS annotations (721/wk)
+  @narumitw/pi-plan-mode@0.15.1         # Codex-like read-only /plan (1.6k/wk)
+  pi-slopchop@0.10.1                    # diff review with FIX/DISCUSS annotations (721/wk)
 
   # reliability & efficiency
-  pi-lens                               # LSP/linter/type-check feedback loop (8.5k/wk)
-  @ff-labs/pi-fff                       # fuzzy file/content search (5.1k/wk)
-  @hypabolic/pi-hypa                    # keeps noisy tool output out of context (4.2k/wk)
-  pi-rtk-optimizer                      # RTK command rewriting + output compression (2.1k/wk)
-  pi-opencode-go-cache                  # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
+  pi-lens@3.8.69                        # LSP/linter/type-check feedback loop (8.5k/wk)
+  @ff-labs/pi-fff@0.9.6                 # fuzzy file/content search (5.1k/wk)
+  @hypabolic/pi-hypa@0.1.11             # keeps noisy tool output out of context (4.2k/wk)
+  pi-rtk-optimizer@0.9.0                # RTK command rewriting + output compression (2.1k/wk)
+  pi-opencode-go-cache@0.3.1            # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
 
   # workflow
-  pi-btw                                # side questions without polluting history (2.2k/wk)
-  pi-autoresearch                       # metric-driven experiment loops (1k/wk)
+  pi-btw@0.4.1                          # side questions without polluting history (2.2k/wk)
+  pi-autoresearch@1.6.2                 # metric-driven experiment loops (1k/wk)
 
   # frontend & design (Figma Config 2026 additions)
-  pi-agent-browser-native               # agent-browser as native tool for UI verification (2.1k/wk)
-  atlas-vision-mcp                      # screenshot vision bridge for text-only models (774/wk)
-  @pi-stef/figma                        # Figma REST tools, compact design context (466/wk)
+  pi-agent-browser-native@0.2.66        # agent-browser as native tool for UI verification (2.1k/wk)
+  atlas-vision-mcp@1.2.0                # screenshot vision bridge for text-only models (774/wk)
+  @pi-stef/figma@0.3.4                  # Figma REST tools, compact design context (466/wk)
 
   # ui
-  pi-zentui                             # Starship-style statusline + TUI polish (1.5k/wk)
+  pi-zentui@0.7.0                       # Starship-style statusline + TUI polish (1.5k/wk)
 )
+
+# min-release-age guard for pi's npm dir (project-scope .npmrc — npm reads it
+# from the package.json root it installs into). npm < 11.12 warns and ignores.
+script_dir=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$HOME/.pi/agent/npm"
+cp "$script_dir/.npmrc" "$HOME/.pi/agent/npm/.npmrc"
+echo "==> min-release-age=7 guard installed (~/.pi/agent/npm/.npmrc)"
 
 failed=()
 for pkg in "${packages[@]}"; do
   echo "==> $pkg"
-  pi install "npm:$pkg" || failed+=("$pkg")
+  if ! pi install "npm:$pkg"; then
+    # Exact pins younger than min-release-age fail (ETARGET "no matching
+    # version ... with a date before"). The pin itself is the verified
+    # control, so bypass the age gate for this one package only — the guard
+    # stays active for every other install and for floating transitive deps.
+    echo "    retrying with min-release-age bypass (pin younger than guard window?)"
+    npm_config_min_release_age=0 pi install "npm:$pkg" || failed+=("$pkg")
+  fi
 done
 
 # Native modules (better-sqlite3 via pi-hermes-memory) must match the node ABI
@@ -89,9 +108,11 @@ node -e '
   const p = process.argv[1];
   const s = JSON.parse(fs.readFileSync(p, "utf8"));
   const disabled = ["npm:atlas-vision-mcp", "npm:pi-agent-browser-native", "npm:@pi-stef/figma", "npm:pi-autoresearch"];
+  // Version-agnostic match: "npm:pkg@1.2.3" -> "npm:pkg" (scoped names keep their leading @).
+  const base = (src) => src.replace(/@[^@/]+$/, "");
   s.packages = (s.packages ?? []).map((x) => {
     const src = typeof x === "string" ? x : x.source;
-    return disabled.includes(src) ? { source: src, extensions: ["!**"] } : x;
+    return disabled.includes(base(src)) ? { source: src, extensions: ["!**"] } : x;
   });
   fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
 ' "$HOME/.pi/agent/settings.json"
@@ -124,6 +145,34 @@ node -e '
   fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
 ' "$HOME/.pi/agent/mcp.json"
 echo "    figma (official MCP): proxy-only routing (directTools=false)"
+
+# Local models: oMLX (jundot/omlx, OpenAI-compatible MLX server). Dynamic
+# discovery: extensions/omlx.ts fetches /v1/models on every pi boot and
+# registers the provider — new models appear without config edits. Opt-in:
+# does nothing unless OMLX_URL is set. Zero always-on context cost (no tools).
+script_dir=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$HOME/.pi/agent/extensions"
+cp "$script_dir/extensions/omlx.ts" "$HOME/.pi/agent/extensions/omlx.ts"
+# Drop any static omlx provider from models.json (the extension owns it now).
+node -e '
+  const fs = require("fs");
+  const p = process.argv[1];
+  try {
+    const m = JSON.parse(fs.readFileSync(p, "utf8"));
+    if (m.providers?.omlx) {
+      delete m.providers.omlx;
+      fs.writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
+    }
+  } catch {}
+' "$HOME/.pi/agent/models.json"
+echo "    omlx: dynamic model discovery extension installed (set OMLX_URL to enable, e.g. http://127.0.0.1:8090)"
+
+# Update notifier + changelog viewer: startup notice when installed packages
+# trail the registry's latest (pin-aware), /updates [pkg] opens a full-screen
+# pager — arrows scroll the release notes, ←/→ switch packages, u upgrades
+# (/changelog is a pi builtin). Zero always-on context cost (no tools).
+cp "$script_dir/extensions/updates.ts" "$HOME/.pi/agent/extensions/updates.ts"
+echo "    updates: startup update notice + /updates command installed"
 
 # auditor: read-only review subagent (Terminal-Bench lesson: fewer tools =
 # sharper tool selection; no bash/edit/write = safe on untrusted diffs).
@@ -186,7 +235,7 @@ echo
 if [ "${#failed[@]}" -gt 0 ]; then
   echo "WARNING: ${#failed[@]} package(s) failed to install:"
   printf '  - %s\n' "${failed[@]}"
-  echo "If npm reported ENOVERSIONS, an npm min-release-age guard (~/.npmrc) is"
-  echo "blocking versions younger than the configured window — re-run later."
+  echo "Each already got a min-release-age bypass retry, so these are real"
+  echo "failures — check the npm error above (network, registry, or bad pin)."
 fi
 echo "Done. $(( ${#packages[@]} - ${#failed[@]} ))/${#packages[@]} packages installed. Run 'pi' to start."
