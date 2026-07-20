@@ -60,6 +60,7 @@ packages=(
   # workflow
   pi-btw@0.4.1                          # side questions without polluting history (2.2k/wk)
   pi-autoresearch@1.6.2                 # metric-driven experiment loops (1k/wk)
+  pi-package-updater@0.1.1              # startup update notifier + /updates changelog pager
 
   # frontend & design (Figma Config 2026 additions)
   pi-agent-browser-native@0.2.66        # agent-browser as native tool for UI verification (2.1k/wk)
@@ -100,23 +101,8 @@ echo "==> rebuilding native modules against $(node --version)"
 # ── config defaults: token efficiency ──────────────────────────────────────
 echo "==> applying config defaults"
 
-# Heavy tools off by default: atlas-vision-mcp (1.7k tokens), 
-# pi-agent-browser-native (4k tokens), @pi-stef/figma, and pi-autoresearch. 
-# Re-enable via `pi config`.
-node -e '
-  const fs = require("fs");
-  const p = process.argv[1];
-  const s = JSON.parse(fs.readFileSync(p, "utf8"));
-  const disabled = ["npm:atlas-vision-mcp", "npm:pi-agent-browser-native", "npm:@pi-stef/figma", "npm:pi-autoresearch"];
-  // Version-agnostic match: "npm:pkg@1.2.3" -> "npm:pkg" (scoped names keep their leading @).
-  const base = (src) => src.replace(/@[^@/]+$/, "");
-  s.packages = (s.packages ?? []).map((x) => {
-    const src = typeof x === "string" ? x : x.source;
-    return disabled.includes(base(src)) ? { source: src, extensions: ["!**"] } : x;
-  });
-  fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
-' "$HOME/.pi/agent/settings.json"
-echo "    Heavy/Situational tools (atlas-vision-mcp, pi-agent-browser-native, @pi-stef/figma, pi-autoresearch): extensions disabled by default (pi config to re-enable)"
+# (Deferred tool loading replaces hard-disabling heavy tools. The tool-manager 
+# extension below manages initial tool context footprint dynamically.)
 
 # pi-subagents compact tool description: 4.7k -> 2k chars of always-on context.
 mkdir -p "$HOME/.pi/agent/extensions/subagent"
@@ -153,6 +139,8 @@ echo "    figma (official MCP): proxy-only routing (directTools=false)"
 script_dir=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$HOME/.pi/agent/extensions"
 cp "$script_dir/extensions/omlx.ts" "$HOME/.pi/agent/extensions/omlx.ts"
+cp "$script_dir/extensions/tool-manager.ts" "$HOME/.pi/agent/extensions/tool-manager.ts"
+echo "    tool-manager: deferred tool loading installed (manages active tools on session start)"
 # Drop any static omlx provider from models.json (the extension owns it now).
 node -e '
   const fs = require("fs");
@@ -167,12 +155,7 @@ node -e '
 ' "$HOME/.pi/agent/models.json"
 echo "    omlx: dynamic model discovery extension installed (set OMLX_URL to enable, e.g. http://127.0.0.1:8090)"
 
-# Update notifier + changelog viewer: startup notice when installed packages
-# trail the registry's latest (pin-aware), /updates [pkg] opens a full-screen
-# pager — arrows scroll the release notes, ←/→ switch packages, u upgrades
-# (/changelog is a pi builtin). Zero always-on context cost (no tools).
-cp "$script_dir/extensions/updates.ts" "$HOME/.pi/agent/extensions/updates.ts"
-echo "    updates: startup update notice + /updates command installed"
+
 
 # auditor: read-only review subagent (Terminal-Bench lesson: fewer tools =
 # sharper tool selection; no bash/edit/write = safe on untrusted diffs).
