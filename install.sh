@@ -44,7 +44,8 @@ packages=(
   @xaccefy/pi-xtodo@0.2.1               # simplified multi-step todo tracking (600/wk)
   @xynogen/pix-ask@0.2.7                # structured questionnaire UI for ask_user (600/wk)
   pi-hermes-memory@0.7.23               # persistent memory + session search + secret scanning (2.4k/wk)
-  pi-experiences@0.1.36                 # human-reviewed habit learning (behavioral layer alongside skills/memory)  pi-chrono@0.3.2                       # checkpoint/rollback — blobs+journals in ~/.pi/chrono, no project-git pollution (175/wk)
+  pi-experiences@0.1.36                 # human-reviewed habit learning (behavioral layer alongside skills/memory)
+  pi-chrono@0.3.2                       # checkpoint/rollback — blobs+journals in ~/.pi/chrono, no project-git pollution (175/wk)
   # planning & review
   @narumitw/pi-plan-mode@0.15.1         # Codex-like read-only /plan (1.6k/wk)
   pi-slopchop@0.10.1                    # diff review with FIX/DISCUSS annotations (721/wk)

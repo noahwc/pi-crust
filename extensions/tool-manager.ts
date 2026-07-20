@@ -52,11 +52,16 @@ export default function (pi: ExtensionAPI) {
     // These are typical base capabilities a coding agent relies on out of the box
     const coreTools = [
       'bash',
-      'read_file',
-      'write_file',
-      'grep_search',
+      'read',
+      'write',
+      'edit',
+      'grep',
+      'find',
+      'ls',
       'ask_user',
-      'file_search',
+      'web_search',
+      'fetch_content',
+      'subagent',
       'search_tools' // <-- Our loader
     ];
     
