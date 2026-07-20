@@ -44,8 +44,7 @@ packages=(
   @xaccefy/pi-xtodo@0.2.1               # simplified multi-step todo tracking (600/wk)
   @xynogen/pix-ask@0.2.7                # structured questionnaire UI for ask_user (600/wk)
   pi-hermes-memory@0.7.23               # persistent memory + session search + secret scanning (2.4k/wk)
-  pi-experiences@0.1.36                 # human-reviewed habit learning (behavioral layer alongside skills/memory)
-
+  pi-experiences@0.1.36                 # human-reviewed habit learning (behavioral layer alongside skills/memory)  pi-chrono@0.3.2                       # checkpoint/rollback — blobs+journals in ~/.pi/chrono, no project-git pollution (175/wk)
   # planning & review
   @narumitw/pi-plan-mode@0.15.1         # Codex-like read-only /plan (1.6k/wk)
   pi-slopchop@0.10.1                    # diff review with FIX/DISCUSS annotations (721/wk)
@@ -55,6 +54,7 @@ packages=(
   @ff-labs/pi-fff@0.9.6                 # fuzzy file/content search (5.1k/wk)
   @hypabolic/pi-hypa@0.1.11             # keeps noisy tool output out of context (4.2k/wk)
   pi-rtk-optimizer@0.9.0                # RTK command rewriting + output compression (2.1k/wk)
+  @isr4el-silv4/loop-guard@0.1.5        # detects repeated/empty/hallucinated turns on weak models (37/wk)
   pi-opencode-go-cache@0.3.1            # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
 
   # workflow
@@ -173,6 +173,39 @@ echo "    omlx: dynamic model discovery extension installed (set OMLX_URL to ena
 # (/changelog is a pi builtin). Zero always-on context cost (no tools).
 cp "$script_dir/extensions/updates.ts" "$HOME/.pi/agent/extensions/updates.ts"
 echo "    updates: startup update notice + /updates command installed"
+
+# ── Vendored extensions from little-coder (Apache-2.0) ─────────────────────
+# Fetched directly from the upstream repo rather than npm. They harden small
+# local models (Qwen 27B etc.) against context overflow, malformed calls, and
+# repeated/hallucinated turns. Not tracked by /updates — refresh with
+# LC_REF=main ./install.sh or bump the pinned tag.
+LC_REF="${LC_REF:-v1.11.0}"
+lc_base="https://raw.githubusercontent.com/itayinbarr/little-coder/${LC_REF}/.pi/extensions"
+lc_ext_dir="$HOME/.pi/agent/extensions"
+mkdir -p "$lc_ext_dir/_shared" \
+         "$lc_ext_dir/read-guard" \
+         "$lc_ext_dir/output-parser" \
+         "$lc_ext_dir/quality-monitor" \
+         "$lc_ext_dir/context-watchdog"
+
+echo "==> fetching little-coder extensions @ ${LC_REF}"
+curl -fsSL "$lc_base/_shared/intervention.ts" -o "$lc_ext_dir/_shared/intervention.ts"
+curl -fsSL "$lc_base/read-guard/index.ts" -o "$lc_ext_dir/read-guard/index.ts"
+curl -fsSL "$lc_base/output-parser/index.ts" -o "$lc_ext_dir/output-parser/index.ts"
+curl -fsSL "$lc_base/output-parser/parser.ts" -o "$lc_ext_dir/output-parser/parser.ts"
+curl -fsSL "$lc_base/quality-monitor/index.ts" -o "$lc_ext_dir/quality-monitor/index.ts"
+curl -fsSL "$lc_base/quality-monitor/quality.ts" -o "$lc_ext_dir/quality-monitor/quality.ts"
+curl -fsSL "$lc_base/context-watchdog/index.ts" -o "$lc_ext_dir/context-watchdog/index.ts"
+
+# Patch little-coder's tool-name strings to pi conventions so correction
+# messages refer to tools that actually exist in pi-crust. The split-line
+# unknown_tool list is handled by replacing both fragments independently.
+sed -i.bak \
+  -e 's/Read, Write, Edit, Bash, Glob, Grep/read, write, edit, bash, find, grep/g' \
+  -e 's/WebFetch, WebSearch/web_search, fetch_content/g' \
+  "$lc_ext_dir/quality-monitor/quality.ts"
+rm -f "$lc_ext_dir/quality-monitor/quality.ts.bak"
+echo "    little-coder: read-guard, output-parser, quality-monitor, context-watchdog vendored @ ${LC_REF}"
 
 # auditor: read-only review subagent (Terminal-Bench lesson: fewer tools =
 # sharper tool selection; no bash/edit/write = safe on untrusted diffs).
