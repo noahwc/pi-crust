@@ -364,4 +364,7 @@ if [ "${#failed[@]}" -gt 0 ]; then
   echo "Each already got a min-release-age bypass retry, so these are real"
   echo "failures — check the npm error above (network, registry, or bad pin)."
 fi
-echo "Done. $(( ${#packages[@]} - ${#failed[@]} ))/${#packages[@]} packages installed. Run 'pi' to start."
+echo "Done. $(( ${#packages[@]} - ${#failed[@]} ))/${#packages[@]} packages installed."
+echo ""
+echo "Tip: add 'export PI_CACHE_RETENTION=long' to your shell profile to maximize"
+echo "prompt caching efficiency across long sessions. Run 'pi' to start."

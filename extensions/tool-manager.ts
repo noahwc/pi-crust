@@ -73,14 +73,30 @@ export default function (pi: ExtensionAPI) {
       'grep',
       'find',
       'ls',
+      // fff (fuzzy search)
+      'ffgrep',
+      'fffind',
+      'fff-multi-grep',
       // web
       'web_search',
       'fetch_content',
-      // subagents (core workflow — always available; @tintinweb/pi-subagents
-      // registers Agent/get_subagent_result/steer_subagent)
+      // subagents (core workflow)
       'Agent',
       'get_subagent_result',
       'steer_subagent',
+      // memory (hermes)
+      'memory',
+      'memory_search',
+      'session_search',
+      // lens (lsp)
+      'lsp_diagnostics',
+      'lsp_navigation',
+      // ask / flow
+      'ask_user',
+      'stop',
+      // goal
+      'goal_complete',
+      'goal_blocked',
     ]);
     const allTools = pi.getAllTools();
     const coreTools = allTools.filter(t => desiredCore.has(t));
