@@ -35,6 +35,14 @@ esac
 # release younger than 7 days (supply-chain guard; also covers transitive
 # deps). A young pin fails with ENOVERSIONS — re-run once it ages.
 packages=(
+  # peer lib — must lead the install list so zentui@0.11+ (which peers
+  # @earendil-works/pi-tui >=0.80) finds a matching pi-tui in the agent
+  # npm dir. Without this, `pi install` resolves pi-tui from the existing
+  # package-lock.json, which still pins whatever pi-tui a prior zentui
+  # version pulled in (e.g. 0.74.2 from zentui 0.7.0) — silently breaking
+  # rendering on pi 0.80+. Pinning pi-tui to match the installed pi binary.
+  @earendil-works/pi-tui@0.80.10
+
   # core (Claude Code parity)
   pi-mcp-adapter@2.11.0                 # MCP server support (41k/wk)
   pi-web-access@0.13.0                  # web search + URL fetch (29k/wk)
@@ -69,7 +77,7 @@ packages=(
   @pi-stef/figma@0.3.4                  # Figma REST tools, compact design context (466/wk)
 
   # ui
-  pi-zentui@0.7.0                       # Starship-style statusline + TUI polish (1.5k/wk)
+  pi-zentui@0.11.0                      # Starship-style statusline + TUI polish (1.5k/wk); bumped from 0.7.0 — 0.7.0 peer-pinned pi-tui@0.74, breaks rendering on pi 0.80+
 )
 
 # min-release-age guard for pi's npm dir (project-scope .npmrc — npm reads it
@@ -158,11 +166,11 @@ echo "    omlx: dynamic model discovery extension installed (set OMLX_URL to ena
 
 
 
-# ── Vendored extensions from little-coder (Apache-2.0) ─────────────────────
-# Fetched directly from the upstream repo rather than npm. They harden small
-# local models (Qwen 27B etc.) against context overflow, malformed calls, and
-# repeated/hallucinated turns. Not tracked by /updates — refresh with
-# LC_REF=main ./install.sh or bump the pinned tag.
+# # ── Vendored extensions from little-coder (Apache-2.0) ─────────────────────
+# # Fetched directly from the upstream repo rather than npm. They harden small
+# # local models (Qwen 27B etc.) against context overflow, malformed calls, and
+# # repeated/hallucinated turns. Not tracked by /updates — refresh with
+# # LC_REF=main ./install.sh or bump the pinned tag.
 LC_REF="${LC_REF:-v1.11.0}"
 lc_base="https://raw.githubusercontent.com/itayinbarr/little-coder/${LC_REF}/.pi/extensions"
 lc_ext_dir="$HOME/.pi/agent/extensions"
