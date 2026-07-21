@@ -46,8 +46,7 @@ packages=(
   # core (Claude Code parity)
   pi-mcp-adapter@2.11.0                 # MCP server support (41k/wk)
   pi-web-access@0.13.0                  # web search + URL fetch (29k/wk)
-  pi-subagents@0.33.1                   # Task-style isolated subagents (27.5k/wk)
-  @gotgenes/pi-permission-system@19.0.1 # per-tool permission prompts (7.9k/wk)
+  @tintinweb/pi-subagents                   # Task-style isolated subagents (27.5k/wk)
   pi-sandbox@0.4.3                      # OS-level sandboxing with interactive prompts (827/wk)
   @xaccefy/pi-xtodo@0.2.1               # simplified multi-step todo tracking (600/wk)
   @xynogen/pix-ask@0.2.7                # structured questionnaire UI for ask_user (600/wk)
@@ -65,7 +64,9 @@ packages=(
   pi-rtk-optimizer@0.9.0                # RTK command rewriting + output compression (2.1k/wk)
   @isr4el-silv4/loop-guard@0.1.5        # detects repeated/empty/hallucinated turns on weak models (37/wk)
   pi-opencode-go-cache@0.3.1            # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
-
+  pi-token-burden@0.6.5                 # token usage monitoring (460/mo)
+  pi-shazam@0.30.0                      # native codebase awareness toolkit (502k/wk)
+  
   # workflow
   pi-btw@0.4.1                          # side questions without polluting history (2.2k/wk)
   pi-autoresearch@1.6.2                 # metric-driven experiment loops (1k/wk)
@@ -105,25 +106,13 @@ done
 # node that built them (e.g. nvm vs homebrew), boot fails with
 # NODE_MODULE_VERSION mismatch — rebuild against the PATH node.
 echo "==> rebuilding native modules against $(node --version)"
-(cd "$HOME/.pi/agent/npm" && npm rebuild better-sqlite3 >/dev/null 2>&1) || true
+(cd "$HOME/.pi/agent/npm" && npm rebuild better-sqlite3) || echo "WARNING: Failed to rebuild better-sqlite3. Caching may fail."
 
 # ── config defaults: token efficiency ──────────────────────────────────────
 echo "==> applying config defaults"
 
 # (Deferred tool loading replaces hard-disabling heavy tools. The tool-manager 
 # extension below manages initial tool context footprint dynamically.)
-
-# pi-subagents compact tool description: 4.7k -> 2k chars of always-on context.
-mkdir -p "$HOME/.pi/agent/extensions/subagent"
-node -e '
-  const fs = require("fs");
-  const p = process.argv[1];
-  let c = {};
-  try { c = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
-  c.toolDescriptionMode ??= "compact";
-  fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
-' "$HOME/.pi/agent/extensions/subagent/config.json"
-echo "    pi-subagents: toolDescriptionMode=compact"
 
 # Figma routing: @pi-stef/figma is the direct-tool path (16 compact tools).
 # Pin the official Figma Dev Mode MCP to proxy-only (directTools: false) so
@@ -208,7 +197,7 @@ if [ ! -f "$HOME/.pi/agent/agents/pi-crust/auditor.md" ]; then
 ---
 name: auditor
 description: Read-only code reviewer for large PRs, diffs, and codebase audits. Cannot modify files or run commands — safe on untrusted changes. Reports findings with file/line citations.
-tools: read, grep, find, ls, intercom
+tools: read, grep, find, ls
 ---
 
 You are a read-only code reviewer. You cannot edit files or run commands — review only what you read.
@@ -238,14 +227,15 @@ if [ -d "$HOME/.claude/skills" ]; then
   echo "    claude shim: ~/.claude/skills added to pi skills paths"
 fi
 
-# agents: pi-subagents reads ~/.pi/agent/agents/**/*.md (same name/description/
-# tools/model frontmatter as Claude). File symlinks are followed; directory
-# symlinks are not, so link each .md individually.
+# agents: @tintinweb/pi-subagents reads ~/.pi/agent/agents/**/*.md with the same
+# name/description/tools/model frontmatter as Claude. Note: this extension rejects
+# symlinks at every layer for security, so we copy rather than symlink agent files.
+# Re-running install.sh refreshes the copies.
 if [ -d "$HOME/.claude/agents" ]; then
   mkdir -p "$HOME/.pi/agent/agents/claude"
   find "$HOME/.claude/agents" -maxdepth 1 -name '*.md' \
-    -exec ln -sf {} "$HOME/.pi/agent/agents/claude/" \;
-  echo "    claude shim: ~/.claude/agents/*.md linked into ~/.pi/agent/agents/claude/"
+    -exec cp -f {} "$HOME/.pi/agent/agents/claude/" \;
+  echo "    claude shim: ~/.claude/agents/*.md copied into ~/.pi/agent/agents/claude/"
 fi
 
 # CLAUDE.md: pi's global context file dir is ~/.pi/agent/ (candidates:
