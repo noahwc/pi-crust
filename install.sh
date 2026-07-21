@@ -53,6 +53,8 @@ packages=(
   pi-hermes-memory@0.7.23               # persistent memory + session search + secret scanning (2.4k/wk)
   pi-experiences@0.1.36                 # human-reviewed habit learning (behavioral layer alongside skills/memory)
   pi-chrono@0.3.2                       # checkpoint/rollback — blobs+journals in ~/.pi/chrono, no project-git pollution (175/wk)
+  pi-stop@1.3.0                         # stop-loss tool for long-running/expensive tasks (432/wk)
+
   # planning & review
   @narumitw/pi-plan-mode@0.15.1         # Codex-like read-only /plan (1.6k/wk)
   pi-slopchop@0.10.1                    # diff review with FIX/DISCUSS annotations (721/wk)
@@ -101,12 +103,62 @@ for pkg in "${packages[@]}"; do
   fi
 done
 
-# Native modules (better-sqlite3 via pi-hermes-memory) must match the node ABI
-# that pi runs under (`#!/usr/bin/env node`). If npm on PATH differs from the
-# node that built them (e.g. nvm vs homebrew), boot fails with
-# NODE_MODULE_VERSION mismatch — rebuild against the PATH node.
-echo "==> rebuilding native modules against $(node --version)"
-(cd "$HOME/.pi/agent/npm" && npm rebuild better-sqlite3) || echo "WARNING: Failed to rebuild better-sqlite3. Caching may fail."
+# Native modules (better-sqlite3 via pi-hermes-memory) must be rebuilt against
+# the same Node ABI that pi actually runs under. pi may be installed under multiple
+# nvm versions; we want the one that owns the most-recently-installed pi package.
+# Strategy: find a node ≥24 (NMV 137) since that's what better-sqlite3 requires.
+pi_node=""
+for candidate in \
+  "$HOME/.nvm/versions/node/v24.18.0/bin/node" \
+  "$HOME/.nvm/versions/node/v24.0.0/bin/node" \
+  "$(command -v node)"; do
+  if [ -x "$candidate" ]; then
+    nmv="$("$candidate" -e 'process.stdout.write(String(process.versions.modules))' 2>/dev/null)"
+    if [ "${nmv:-0}" -ge 137 ] 2>/dev/null; then
+      pi_node="$candidate"
+      break
+    fi
+  fi
+done
+if [ -z "$pi_node" ]; then
+  echo "WARNING: Could not find Node with NMV≥137 (Node 24+). Using PATH node — sqlite3 caching may fail."
+  pi_node="node"
+fi
+echo "==> rebuilding native modules against $("$pi_node" --version) (NMV $("$pi_node" -e 'process.stdout.write(String(process.versions.modules))'))"
+(cd "$HOME/.pi/agent/npm" && "$pi_node" "$(dirname "$pi_node")/npm" rebuild better-sqlite3 2>/dev/null \
+  || "$pi_node" "$(command -v npm)" rebuild better-sqlite3) \
+  || echo "WARNING: Failed to rebuild better-sqlite3. Caching may fail."
+
+# ── pi-shazam LSP servers ──────────────────────────────────────────────────
+# pi-shazam discovers LSP servers via NVM_BIN (= pi's Node 24 bin dir at
+# runtime) and ~/.npm-global/bin. Install under the same node as pi so shazam
+# finds them without any PATH gymnastics. Only installs if not already present.
+pi_npm="$(dirname "$pi_node")/npm"
+[ ! -x "$pi_npm" ] && pi_npm="$(command -v npm)"
+
+echo "==> installing pi-shazam LSP servers (via $(basename "$pi_node"))"
+
+_lsp_install() {
+  local name="$1"; shift   # display name
+  local check="$1"; shift  # binary to probe
+  # check in pi's bin dir first, then common global dirs
+  if "$pi_node" -e "require('child_process').execSync('command -v $check', {stdio:'ignore'})" 2>/dev/null \
+     || [ -x "$(dirname "$pi_node")/$check" ] \
+     || [ -x "$HOME/.npm-global/bin/$check" ]; then
+    echo "    $name: already installed"
+  else
+    echo "    $name: installing..."
+    "$pi_node" "$pi_npm" install -g "$@" --silent 2>&1 | grep -E "^(added|npm error)" || true
+    echo "    $name: done"
+  fi
+}
+
+_lsp_install "typescript-language-server" "typescript-language-server" \
+  "typescript-language-server" "typescript"
+_lsp_install "vscode-json-language-server" "vscode-json-language-server" \
+  "vscode-langservers-extracted"
+_lsp_install "yaml-language-server" "yaml-language-server" \
+  "yaml-language-server"
 
 # ── config defaults: token efficiency ──────────────────────────────────────
 echo "==> applying config defaults"
