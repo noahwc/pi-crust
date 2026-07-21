@@ -41,7 +41,7 @@ HERE = Path(__file__).parent
 RESULTS_DIR = HERE / "results"
 LOG_ROOT = HERE / "logs"
 
-DEFAULT_MODEL = "omlx/Brooooooklyn--Qwen3.5-9B-unsloth-mlx"
+DEFAULT_MODEL = "opencode-go/mimo-v2.5"
 
 # Filesystem toolbox (little-coder's Polyglot config). Used only with
 # --tools-filesystem to test whether restricting schemas helps the weak model.
@@ -99,7 +99,7 @@ def _build_prompt(exercise_name: str, stub_paths, test_paths) -> str:
         f"{SYNTAX_HINT}\n\n"
         "Read the stubs + any instructions in the workspace, then implement "
         "the solution by editing the stub file(s). When you believe the code "
-        "is correct, stop calling tools."
+        "is correct, stop calling tools and output the word DONE."
     )
 
 
@@ -126,9 +126,13 @@ def _run_exercise(ex_name: str, model: str, allowed_tools, verbose: bool, retry:
         empty_turns = 0
         all_tool_calls = []
         assistant_tail = ""
+        usage_input = 0
+        usage_output = 0
+        usage_cache_read = 0
+        usage_cache_write = 0
         try:
             with PiRpc(model=model, cwd=str(work), allowed_tools=allowed_tools) as rpc:
-                r1 = rpc.prompt_and_collect(prompt, timeout=900)
+                r1 = rpc.prompt_and_collect(prompt, timeout=300)
                 passed, out = _run_python(work, TEST_TIMEOUT_S)
                 attempt = "pass_1" if passed else None
                 turns += r1.turn_count
@@ -136,6 +140,10 @@ def _run_exercise(ex_name: str, model: str, allowed_tools, verbose: bool, retry:
                 tool_errors += r1.tool_error_count
                 compactions += r1.compaction_events
                 all_tool_calls += r1.tool_calls
+                usage_input += r1.usage_input
+                usage_output += r1.usage_output
+                usage_cache_read += r1.usage_cache_read
+                usage_cache_write += r1.usage_cache_write
                 assistant_tail = (r1.assistant_text or "")[-800:]
                 if not r1.assistant_text.strip() and not r1.tool_calls:
                     empty_turns += 1
@@ -146,13 +154,17 @@ def _run_exercise(ex_name: str, model: str, allowed_tools, verbose: bool, retry:
                         + out[-4000:]
                         + "\n```\n\nFix the implementation and try again."
                     )
-                    r2 = rpc.prompt_and_collect(retry_prompt, timeout=900)
+                    r2 = rpc.prompt_and_collect(retry_prompt, timeout=300)
                     passed, out = _run_python(work, TEST_TIMEOUT_S)
                     turns += r2.turn_count
                     tool_calls += len(r2.tool_calls)
                     tool_errors += r2.tool_error_count
                     compactions += r2.compaction_events
                     all_tool_calls += r2.tool_calls
+                    usage_input += r2.usage_input
+                    usage_output += r2.usage_output
+                    usage_cache_read += r2.usage_cache_read
+                    usage_cache_write += r2.usage_cache_write
                     if passed:
                         attempt = "pass_2"
                 notes = rpc.notifications()
@@ -184,7 +196,11 @@ def _run_exercise(ex_name: str, model: str, allowed_tools, verbose: bool, retry:
             return {
                 "status": "error",
                 "reason": f"{type(e).__name__}: {e}",
-                "elapsed_s": round(elapsed, 2),
+                "total_elapsed_s": round(elapsed, 2),
+                "usage_input": 0,
+                "usage_output": 0,
+                "usage_cache_read": 0,
+                "usage_cache_write": 0,
             }
 
         elapsed = time.time() - t0
@@ -209,6 +225,10 @@ def _run_exercise(ex_name: str, model: str, allowed_tools, verbose: bool, retry:
             "harness_interventions": harness_interventions,
             "compactions": compactions,
             "empty_turns": empty_turns,
+            "usage_input": usage_input,
+            "usage_output": usage_output,
+            "usage_cache_read": usage_cache_read,
+            "usage_cache_write": usage_cache_write,
         }
 
 
@@ -216,7 +236,7 @@ def _run_exercise(ex_name: str, model: str, allowed_tools, verbose: bool, retry:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=DEFAULT_MODEL)
-    ap.add_argument("--exercises", type=int, default=8, help="Run first N (sorted) exercises")
+    ap.add_argument("--exercises", type=int, default=4, help="Run first N (sorted) exercises")
     ap.add_argument("--only", default=None, help="Comma-separated exercise names")
     ap.add_argument("--no-retry", action="store_true")
     ap.add_argument("--verbose", action="store_true")
@@ -240,13 +260,28 @@ def main():
     allowed_tools = FILESYSTEM_TOOLS if args.tools_filesystem else None
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    settings_path = Path.home() / ".pi" / "agent" / "settings.json"
+    agent_config = {}
+    if settings_path.exists():
+        try:
+            with open(settings_path, "r") as f:
+                agent_config = json.load(f)
+        except Exception:
+            pass
+
+    started_at = datetime.datetime.now()
+    timestamp_str = started_at.strftime("%Y%m%d_%H%M%S")
+    out_filename = f"{timestamp_str}_{args.tag}.json"
+    out_file = RESULTS_DIR / out_filename
+
     results = {
         "meta": {
             "tag": args.tag,
             "model": args.model,
             "tools_filesystem": args.tools_filesystem,
-            "started_at": datetime.datetime.now().isoformat(),
+            "started_at": started_at.isoformat(),
             "exercises": names,
+            "config": agent_config,
         },
         "exercises": {},
     }
@@ -259,7 +294,6 @@ def main():
         r = _run_exercise(name, args.model, allowed_tools, args.verbose, retry=not args.no_retry)
         results["exercises"][name] = r
         # persist incrementally
-        out_file = RESULTS_DIR / f"{args.tag}.json"
         out_file.write_text(json.dumps(results, indent=2))
 
     # ── Aggregate metric ──
@@ -285,9 +319,13 @@ def main():
         "total_compactions": _sum("compactions"),
         "total_empty_turns": _sum("empty_turns"),
         "total_elapsed_s": round(_sum("elapsed_s"), 1),
+        "usage_input": _sum("usage_input"),
+        "usage_output": _sum("usage_output"),
+        "usage_cache_read": _sum("usage_cache_read"),
+        "usage_cache_write": _sum("usage_cache_write"),
     }
     results["aggregate"] = agg
-    (RESULTS_DIR / f"{args.tag}.json").write_text(json.dumps(results, indent=2))
+    out_file.write_text(json.dumps(results, indent=2))
 
     print(json.dumps(agg, indent=2))
     # Single-line metric for the autoresearch log.

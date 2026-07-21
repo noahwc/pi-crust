@@ -14,12 +14,21 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: 'search_tools',
     label: 'Search Tools',
-    description: 'Search and activate additional tools if the current ones cannot solve the task.',
-    promptSnippet: 'If you need a tool that isn\'t currently available (like browser, figma, vision), use search_tools.',
+    description: [
+      'Activate additional tools that are currently dormant. Use this when you need a capability not in your active tool set.',
+      'Examples:',
+      '  search_tools("browser")    → web browsing / screenshot tools',
+      '  search_tools("figma")      → Figma design inspection tools',
+      '  search_tools("vision")     → image/screenshot analysis',
+      '  search_tools("lsp")        → LSP diagnostics and type-check',
+      '  search_tools("memory")     → hermes persistent memory tools',
+      '  search_tools("plan")       → plan-mode read-only tools',
+    ].join('\n'),
+    promptSnippet: 'When you need a tool not currently active (browser, figma, vision, lsp, memory, plan), call search_tools first.',
     parameters: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: "Keywords describing the capability you need (e.g., 'browser', 'figma', 'vision')" }
+        query: { type: 'string', description: "Keyword for the capability you need (e.g. 'browser', 'figma', 'lsp', 'vision', 'memory')" }
       },
       required: ['query']
     },
@@ -28,29 +37,33 @@ export default function (pi: ExtensionAPI) {
       const activeTools = pi.getActiveTools();
       const query = params.query.toLowerCase();
       
-      const added = allTools.filter(t => 
+      const added = allTools.filter(t =>
         !activeTools.includes(t) && t.toLowerCase().includes(query)
       );
 
       if (added.length === 0) {
+        // Return full list of inactive tools to help the caller pick the right query
+        const inactive = allTools.filter(t => !activeTools.includes(t));
         return {
-          content: [{ type: 'text', text: 'No additional tools found matching the query.' }],
-          details: { added: [] }
+          content: [{ type: 'text', text: `No tools matched "${query}". Available dormant tools: ${inactive.join(', ')}` }],
+          details: { added: [], available: inactive }
         };
       }
 
       pi.setActiveTools([...activeTools, ...added]);
 
       return {
-        content: [{ type: 'text', text: `Success. Activated ${added.length} tool(s): ${added.join(', ')}` }],
+        content: [{ type: 'text', text: `Activated ${added.length} tool(s): ${added.join(', ')}` }],
         details: { added }
       };
     },
   });
 
   pi.on('session_start', () => {
-    // These are typical base capabilities a coding agent relies on out of the box
+    // Core tools active from the start. All other extension tools (browser, figma,
+    // vision, lsp diagnostics, etc.) start dormant — use search_tools to activate them.
     const coreTools = [
+      // filesystem
       'bash',
       'read',
       'write',
@@ -58,14 +71,17 @@ export default function (pi: ExtensionAPI) {
       'grep',
       'find',
       'ls',
-      'ask_user',
+      // web
       'web_search',
       'fetch_content',
-      'subagent',
-      'search_tools' // <-- Our loader
+      // subagents (core workflow — always available)
+      'Agent',
+      'get_subagent_result',
+      'steer_subagent',
+      // meta
+      'search_tools',
     ];
     
-    // Everything else stays dormant until 'search_tools' is invoked.
     pi.setActiveTools(coreTools);
   });
 }

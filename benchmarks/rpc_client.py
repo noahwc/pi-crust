@@ -56,6 +56,10 @@ class PromptResult:
     compaction_events: int = 0
     turn_count: int = 0
     notifications: list[dict] = field(default_factory=list)  # ext ctx.ui.notify
+    usage_input: int = 0
+    usage_output: int = 0
+    usage_cache_read: int = 0
+    usage_cache_write: int = 0
 
     @property
     def tool_error_count(self) -> int:
@@ -128,6 +132,9 @@ class PiRpc:
         while True:
             line = self._proc.stdout.readline()
             if not line:
+                with self._cv:
+                    self._event_q.append({"type": "process_died"})
+                    self._cv.notify_all()
                 break  # EOF
             line = line.rstrip("\r\n")
             if not line:
@@ -195,18 +202,24 @@ class PiRpc:
     def _await_response(self, rid: str, timeout: float = 600) -> dict:
         start = time.time()
         with self._cv:
-            while rid not in self._responses:
+            while True:
+                if self._proc.poll() is not None:
+                    raise RuntimeError("pi process died unexpectedly")
+                if rid in self._responses:
+                    return self._responses.pop(rid)
                 remaining = timeout - (time.time() - start)
                 if remaining <= 0:
                     raise TimeoutError(f"pi did not respond to request {rid} within {timeout}s")
                 self._cv.wait(timeout=remaining)
-            return self._responses.pop(rid)
 
     def _drain_events_until(self, predicate, timeout: float) -> list[dict]:
         start = time.time()
         collected: list[dict] = []
         with self._cv:
             while True:
+                if self._proc.poll() is not None:
+                    # process died, just return whatever we have
+                    return collected
                 while self._event_q:
                     ev = self._event_q.pop(0)
                     collected.append(ev)
@@ -227,7 +240,7 @@ class PiRpc:
             raise RuntimeError(f"pi rejected prompt: {resp.get('error')}")
 
         events = self._drain_events_until(
-            lambda ev: ev.get("type") == "agent_end",
+            lambda ev: ev.get("type") in ("agent_end", "agent_settled", "process_died"),
             timeout=timeout,
         )
 
@@ -254,6 +267,13 @@ class PiRpc:
                 )
                 entry["is_error"] = bool(ev.get("isError"))
                 result.tool_calls.append(entry)
+            elif t == "message_end":
+                usage = ev.get("message", {}).get("usage", {})
+                if usage:
+                    result.usage_input += usage.get("input", 0)
+                    result.usage_output += usage.get("output", 0)
+                    result.usage_cache_read += usage.get("cacheRead", 0)
+                    result.usage_cache_write += usage.get("cacheWrite", 0)
             elif t == "turn_end":
                 result.turn_count += 1
             elif t == "compaction_end":
