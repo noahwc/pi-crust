@@ -49,7 +49,7 @@ Recommended (manual, from the official pi docs):
 - Route models per workload: strong model + `--thinking high` for architecture/debugging, cheap model for routine edits (per-run: `/run worker[model=claude-haiku-4-5] "..."`, or pin `subagents.defaultModel` in settings). Compaction is already on by default (summarizes at the context limit, keeps the last ~20k tokens), so long cheap-model loops don't hit a quality cliff.
 - **OpenCode Go**: after `pi install`, run `/login` → **Use a subscription** → **OpenCode Go** and paste your API key. `pi-opencode-go-cache` then automatically stamps prompt caching on every request — no env vars or `models.json` overrides needed.
 
-## The stack (24 packages)
+## The stack (25 packages)
 
 ### Core — Claude Code parity
 
@@ -57,20 +57,21 @@ Recommended (manual, from the official pi docs):
 | ---------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | pi-mcp-adapter                     | 41k   | MCP server support                                                                                                                                                                                                         |
 | pi-web-access                      | 29k   | Web search + URL fetch                                                                                                                                                                                                     |
-| pi-subagents                       | 27.5k | Isolated subagents (Task-tool equivalent)                                                                                                                                                                                  |
-| @gotgenes/pi-permission-system     | 7.9k  | Per-tool permission prompts (pi is YOLO by default)                                                                                                                                                                        |
+| @tintinweb/pi-subagents            | 27.5k | Task-style isolated subagents (symlink-rejecting security policy; agent .md files are copied not linked)                                                                                                                   |
 | @xynogen/pix-ask                   | 600   | Structured questions to the user                                                                                                                                                                                           |
 | pi-sandbox                         | 827   | OS-level sandboxing (Claude Code sandbox equivalent) — prompts alone don't contain an approved command; chosen over pi-landstrip (2.3k, Linux Landlock only)                                                               |
 | @xaccefy/pi-xtodo                  | 600   | Simplified multi-step todo tracking                                                                                                                                                                                        |
 | pi-hermes-memory                   | 2.4k  | Persistent memory + session search + secret scanning                                                                                                                                                                       |
 | pi-experiences                     | ~700  | Human-reviewed habit learning — proposes "When → Do" habits from repeated corrections, nothing activates without approval. Complements hermes (facts) with behavior. Caveat: brand-new research package, single maintainer |
 | pi-chrono                          | 175   | Checkpoint/rewind (Claude Code `/rewind` equivalent) — captures file state before every turn, `/chrono` rolls back files + forks the session, with diff preview. Stores journals + content-addressed blobs in `~/.pi/chrono/` and ignores `.git` entirely — no project-git pollution. Below the download threshold but the only rewind option that doesn't write into the project `.git`; chosen over pi-rewind (349/wk, stores checkpoints as git refs in the project repo) |
+| pi-stop                            | 432   | Stop-loss tool for long-running/expensive tasks — lets the model abort early when a cost or time threshold is hit                                                                                                          |
 
 ### Planning & review
 
 | Package                | dl/wk | Why                                                                                                                                                                                                               |
 | ---------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | @narumitw/pi-plan-mode | 1.6k  | Read-only `/plan` mode; chosen over pi-plan (1 release ever, 103/wk), @juanibiapina/pi-plan (stale since March), and @plannotator/pi-extension (7.1k but open bugs: #922 drops base system prompt, #956 security) |
+| @narumitw/pi-goal      | 1.2k  | `/goal` mode with `goal_complete`/`goal_blocked` tools — persistent goal tracking across turns                                                                                                                    |
 | pi-slopchop            | 721   | Terminal diff review with FIX/DISCUSS annotations — for large PR reviews                                                                                                                                          |
 
 ### Reliability & token efficiency
@@ -79,18 +80,18 @@ Recommended (manual, from the official pi docs):
 | ------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | pi-lens                   | 8.5k  | LSP/linter/type-check feedback loop; chosen over @narumitw/pi-lsp (3k)                                                                                                  |
 | @ff-labs/pi-fff           | 5.1k  | Fuzzy file/content search — fills Claude Code's @-file-mention ergonomics                                                                                               |
-| @hypabolic/pi-hypa        | 4.2k  | Keeps noisy tool output out of context                                                                                                                                  |
-| pi-rtk-optimizer          | 2.1k  | RTK command rewriting + tool output compression                                                                                                                         |
-| @isr4el-silv4/loop-guard  | 37    | Detects repeated/empty/hallucinated turns on weak local models; below the pi-crust download threshold but chosen explicitly for small-model reliability                 |
+| pi-opencode-go-provider   | —     | OpenCode Go gateway provider — registers opencode-go models in `/model`; required peer for pi-opencode-go-cache                                                         |
 | pi-opencode-go-cache      | 112   | Prompt caching for OpenCode Go models (deepseek, mimo, kimi, qwen, minimax) — stamps `prompt_cache_key`, 24h retention, and `cache_control` breakpoints; 80–95% input savings on long sessions |
+| pi-token-burden           | 460   | Token usage monitoring — breakdown by package, per-turn and cumulative                                                                                                  |
 
 ### Workflow & UI
 
-| Package         | dl/wk | Why                                                                                                                         |
-| --------------- | ----- | --------------------------------------------------------------------------------------------------------------------------- |
-| pi-btw          | 2.2k  | Side questions without polluting session history                                                                            |
-| pi-zentui       | 1.5k  | Starship-style statusline + TUI polish; chosen over pi-powerbar (396), @narumitw/pi-statusline (1k), @zigai/pi-footer (494) |
-| pi-autoresearch | 1k    | Metric-driven experiment loops (run → measure → keep/discard); state lives in git, not context                              |
+| Package            | dl/wk | Why                                                                                                                         |
+| ------------------ | ----- | --------------------------------------------------------------------------------------------------------------------------- |
+| pi-btw             | 2.2k  | Side questions without polluting session history                                                                            |
+| pi-zentui          | 1.5k  | Starship-style statusline + TUI polish; chosen over pi-powerbar (396), @narumitw/pi-statusline (1k), @zigai/pi-footer (494) |
+| pi-autoresearch    | 1k    | Metric-driven experiment loops (run → measure → keep/discard); state lives in git, not context                              |
+| pi-package-updater | —     | Startup update notifier + `/updates` changelog pager — shows outdated pins and lets you read release notes inline           |
 
 ### Frontend & design (Figma Config 2026 additions)
 
@@ -128,8 +129,6 @@ Tool-name strings in `quality-monitor` are sed-patched during fetch from little-
 
 ## Known overlaps
 
-- **pi-hypa vs pi-rtk-optimizer** — both touch tool-output size (hypa hides output from context; rtk-optimizer rewrites/compresses commands). Complementary in principle; if you see doubled behavior or conflicts, drop rtk-optimizer first.
-- **loop-guard vs quality-monitor** — both catch repeated tool calls, but smoke-tested (forced 7 identical `read` calls with both loaded): they stagger cleanly with no same-turn double-correction. quality-monitor steers a correction message on the 2nd identical call and backs off after 2; loop-guard is silent until the 5th (exactRepeatThreshold 4), then escalates through system-prompt hints → tool-call block → terminate. Coverage is otherwise disjoint (qm: empty responses, hallucinated tool names, malformed args; lg: fuzzy/cycle loops, thinking loops, result stagnation). Keep both.
 - **pi-zentui vs plan-mode statusline** — @narumitw/pi-plan-mode emits plan state to the statusline; verify zentui renders it.
 - **pi-opencode-go-cache vs `PI_CACHE_RETENTION=long`** — the env var gets you `prompt_cache_retention` and `prompt_cache_key`, but not `cache_control` breakpoints (pi-ai only stamps those when `cacheControlFormat: "anthropic"` is set in model compat, and opencode-go models don't). The extension sets all three knobs for every opencode-go model. They're additive, not conflicting — keep both.
 - **pi-chrono vs pi-btw / session forking** — pi-chrono hooks `session_before_fork` to restore file state on `/tree` navigation and `/chrono` rollback. pi-btw also forks sessions for side questions. Untested interaction: if a btw side-session fork ever triggers a file restore, drop a note upstream and use `/chrono` explicitly instead.

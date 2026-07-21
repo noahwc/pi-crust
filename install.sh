@@ -13,7 +13,7 @@ command -v node >/dev/null 2>&1 || {
 }
 
 command -v rg >/dev/null 2>&1 || {
-  echo "ripgrep (rg) not found. pi's grep tool and pi-rtk-optimizer depend on it."
+  echo "ripgrep (rg) not found. pi's grep tool and pi-sandbox depend on it."
   echo "Install it first: brew install ripgrep"
   exit 1
 }
@@ -46,7 +46,7 @@ packages=(
   # core (Claude Code parity)
   pi-mcp-adapter@2.11.0                 # MCP server support (41k/wk)
   pi-web-access@0.13.0                  # web search + URL fetch (29k/wk)
-  @tintinweb/pi-subagents                   # Task-style isolated subagents (27.5k/wk)
+  @tintinweb/pi-subagents@0.14.2            # Task-style isolated subagents (27.5k/wk)
   pi-sandbox@0.4.3                      # OS-level sandboxing with interactive prompts (827/wk)
   @xaccefy/pi-xtodo@0.2.1               # simplified multi-step todo tracking (600/wk)
   @xynogen/pix-ask@0.2.7                # structured questionnaire UI for ask_user (600/wk)
@@ -57,17 +57,15 @@ packages=(
 
   # planning & review
   @narumitw/pi-plan-mode@0.15.1         # Codex-like read-only /plan (1.6k/wk)
+  @narumitw/pi-goal@0.20.0                  # /goal mode with goal_complete/goal_blocked tools (1.2k/wk)
   pi-slopchop@0.10.1                    # diff review with FIX/DISCUSS annotations (721/wk)
 
   # reliability & efficiency
   pi-lens@3.8.69                        # LSP/linter/type-check feedback loop (8.5k/wk)
   @ff-labs/pi-fff@0.9.6                 # fuzzy file/content search (5.1k/wk)
-  @hypabolic/pi-hypa@0.1.11             # keeps noisy tool output out of context (4.2k/wk)
-  pi-rtk-optimizer@0.9.0                # RTK command rewriting + output compression (2.1k/wk)
-  @isr4el-silv4/loop-guard@0.1.5        # detects repeated/empty/hallucinated turns on weak models (37/wk)
+  pi-opencode-go-provider@1.0.5            # OpenCode Go gateway provider — required for pi-opencode-go-cache (models.json)
   pi-opencode-go-cache@0.3.1            # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
   pi-token-burden@0.6.5                 # token usage monitoring (460/mo)
-  pi-shazam@0.30.0                      # native codebase awareness toolkit (502k/wk)
   
   # workflow
   pi-btw@0.4.1                          # side questions without polluting history (2.2k/wk)
@@ -129,14 +127,14 @@ echo "==> rebuilding native modules against $("$pi_node" --version) (NMV $("$pi_
   || "$pi_node" "$(command -v npm)" rebuild better-sqlite3) \
   || echo "WARNING: Failed to rebuild better-sqlite3. Caching may fail."
 
-# ── pi-shazam LSP servers ──────────────────────────────────────────────────
-# pi-shazam discovers LSP servers via NVM_BIN (= pi's Node 24 bin dir at
-# runtime) and ~/.npm-global/bin. Install under the same node as pi so shazam
-# finds them without any PATH gymnastics. Only installs if not already present.
+# ── LSP servers (pi-lens) ──────────────────────────────────────────────────
+# pi-lens uses LSP servers (TypeScript/JSON/YAML) at runtime. Install under
+# the same node as pi so the LSPs are discoverable via NVM_BIN without PATH
+# gymnastics. Only installs if not already present.
 pi_npm="$(dirname "$pi_node")/npm"
 [ ! -x "$pi_npm" ] && pi_npm="$(command -v npm)"
 
-echo "==> installing pi-shazam LSP servers (via $(basename "$pi_node"))"
+echo "==> installing LSP servers for pi-lens (via $(basename "$pi_node"))"
 
 _lsp_install() {
   local name="$1"; shift   # display name
@@ -166,6 +164,69 @@ echo "==> applying config defaults"
 # (Deferred tool loading replaces hard-disabling heavy tools. The tool-manager 
 # extension below manages initial tool context footprint dynamically.)
 
+# pi-sandbox: pi is sandboxed by default via macOS sandbox-exec, which uses
+# allowRead as an OS-level hard allowlist — paths outside it get EACCES with
+# no prompt (subprocesses can't prompt). git reads `~/.gitconfig` on every
+# invocation, and reading pi's own docs needs `~/.nvm`. The default sandbox.json
+# shipped by pi-sandbox sets `denyRead: ["/Users"]` with a narrow allowRead,
+# which blocks both and silently aborts bash commands at the 120s timeout —
+# leaving the session stuck on "Working..." with no visible error. Write a
+# widened sandbox config that covers the paths the agent legitimately needs.
+# Merge with any existing config so user grants survive re-runs.
+node -e '
+  const fs = require("fs");
+  const p = process.argv[1];
+  let c = {};
+  try { c = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
+  c.enabled ??= true;
+  c.filesystem ??= {};
+  // Baseline allowRead — the paths that routinely block agent bash/git work.
+  // Keep any existing entries; append the missing defaults.
+  c.filesystem.allowRead ??= [];
+  const defaults = [
+    ".", "~/.nvm", "~/.gitconfig", "~/.pi", "~/.config", "~/.local",
+    "~/Library", "~/projects", "~/code",
+    "/Applications/Google Chrome.app",
+    "/System/Volumes/Data/Applications/Google Chrome.app",
+  ];
+  for (const d of defaults) {
+    if (!c.filesystem.allowRead.includes(d)) c.filesystem.allowRead.push(d);
+  }
+  // Empty denyRead: the default "/Users" block is what makes git abort.
+  // pi-sandbox prompt-on-unknown-path behaviour already covers the safety case.
+  if (!c.filesystem.denyRead || c.filesystem.denyRead.length === 0) {
+    c.filesystem.denyRead = [];
+  } else {
+    // Drop the broad "/Users" entry that blocks everything by default.
+    c.filesystem.denyRead = c.filesystem.denyRead.filter(e => e !== "/Users");
+  }
+  c.filesystem.allowWrite ??= [".", "/tmp", "~/.pi"];
+  c.filesystem.denyWrite ??= [".env", ".env.*", "*.pem", "*.key"];
+  fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
+' "$HOME/.pi/agent/sandbox.json"
+echo "    pi-sandbox: widened allowRead (nvm, gitconfig, pi, home dirs) — git unblocked"
+
+# ── Stale file cleanup ──────────────────────────────────────────────────────
+# Remove extensions/configs from packages pi-crust no longer ships. Idempotent
+# so re-running install.sh after a stack change leaves no orphaned loaders
+# (pi loads every .ts in ~/.pi/agent/extensions/ at boot, so leftovers keep
+# running even after the npm package is uninstalled).
+cleanup_paths=(
+  "$HOME/.pi/agent/extensions/rtk.ts"                       # vendored rtk hook (pre-0.9 stack)
+  "$HOME/.pi/agent/extensions/pi-rtk-optimizer"              # rtk-optimizer runtime config dir
+  "$HOME/.pi/agent/npm/node_modules/pi-rtk-optimizer"        # rtk-optimizer package
+  "$HOME/.pi/agent/npm/node_modules/@hypabolic/pi-hypa"      # pi-hypa package
+  "$HOME/.pi/agent/npm/node_modules/@gotgenes/pi-permission-system" # permission-system package
+  "$HOME/.pi/agent/npm/node_modules/@isr4el-silv4/loop-guard" # loop-guard package
+  "$HOME/.pi/agent/npm/node_modules/pi-shazam"               # pi-shazam package (replaced by pi-lens)
+)
+for path in "${cleanup_paths[@]}"; do
+  if [ -e "$path" ]; then
+    rm -rf "$path"
+    echo "    cleanup: removed stale $(basename "$path")"
+  fi
+done
+
 # Figma routing: @pi-stef/figma is the direct-tool path (16 compact tools).
 # Pin the official Figma Dev Mode MCP to proxy-only (directTools: false) so
 # both paths never register direct tools simultaneously (~1-2k tokens saved).
@@ -186,7 +247,6 @@ echo "    figma (official MCP): proxy-only routing (directTools=false)"
 # discovery: extensions/omlx.ts fetches /v1/models on every pi boot and
 # registers the provider — new models appear without config edits. Opt-in:
 # does nothing unless OMLX_URL is set. Zero always-on context cost (no tools).
-script_dir=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$HOME/.pi/agent/extensions"
 cp "$script_dir/extensions/omlx.ts" "$HOME/.pi/agent/extensions/omlx.ts"
 cp "$script_dir/extensions/tool-manager.ts" "$HOME/.pi/agent/extensions/tool-manager.ts"
@@ -205,13 +265,11 @@ node -e '
 ' "$HOME/.pi/agent/models.json"
 echo "    omlx: dynamic model discovery extension installed (set OMLX_URL to enable, e.g. http://127.0.0.1:8090)"
 
-
-
-# # ── Vendored extensions from little-coder (Apache-2.0) ─────────────────────
-# # Fetched directly from the upstream repo rather than npm. They harden small
-# # local models (Qwen 27B etc.) against context overflow, malformed calls, and
-# # repeated/hallucinated turns. Not tracked by /updates — refresh with
-# # LC_REF=main ./install.sh or bump the pinned tag.
+# ── Vendored extensions from little-coder (Apache-2.0) ───────────────────────
+# Fetched directly from the upstream repo rather than npm. They harden small
+# local models (Qwen 27B etc.) against context overflow, malformed calls, and
+# repeated/hallucinated turns. Not tracked by /updates — refresh with
+# LC_REF=main ./install.sh or bump the pinned tag.
 LC_REF="${LC_REF:-v1.11.0}"
 lc_base="https://raw.githubusercontent.com/itayinbarr/little-coder/${LC_REF}/.pi/extensions"
 lc_ext_dir="$HOME/.pi/agent/extensions"
@@ -271,7 +329,8 @@ if [ -d "$HOME/.claude/skills" ]; then
   node -e '
     const fs = require("fs");
     const p = process.argv[1];
-    const s = JSON.parse(fs.readFileSync(p, "utf8"));
+    let s = {};
+    try { s = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
     s.skills ??= [];
     if (!s.skills.includes("~/.claude/skills")) s.skills.push("~/.claude/skills");
     fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");

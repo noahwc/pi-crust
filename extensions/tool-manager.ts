@@ -60,9 +60,11 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on('session_start', () => {
-    // Core tools active from the start. All other extension tools (browser, figma,
-    // vision, lsp diagnostics, etc.) start dormant — use search_tools to activate them.
-    const coreTools = [
+    // Core tools active from the start. Intersect with getAllTools() so a
+    // missing extension never silently breaks the active set — its tools
+    // simply don't get added. All other extension tools (browser, figma,
+    // vision, lsp diagnostics, etc.) start dormant — use search_tools.
+    const desiredCore = new Set([
       // filesystem
       'bash',
       'read',
@@ -74,14 +76,16 @@ export default function (pi: ExtensionAPI) {
       // web
       'web_search',
       'fetch_content',
-      // subagents (core workflow — always available)
+      // subagents (core workflow — always available; @tintinweb/pi-subagents
+      // registers Agent/get_subagent_result/steer_subagent)
       'Agent',
       'get_subagent_result',
       'steer_subagent',
-      // meta
-      'search_tools',
-    ];
-    
+    ]);
+    const allTools = pi.getAllTools();
+    const coreTools = allTools.filter(t => desiredCore.has(t));
+    // search_tools (this extension) is always active.
+    if (!coreTools.includes('search_tools')) coreTools.push('search_tools');
     pi.setActiveTools(coreTools);
   });
 }
