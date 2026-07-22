@@ -41,8 +41,9 @@ if ! npm view "$pi_tui_pin" version >/dev/null 2>&1; then
 fi
 
 # Exact version pins: the last stack verified end-to-end (boot + smoke test).
-# Bump deliberately — re-verify, then update the pin. The pins themselves are
-# the supply-chain control here.
+# Bump deliberately — re-verify, then update the pin. Pins plus the repo .npmrc
+# min-release-age guard (applied to every `pi install` below) are the
+# supply-chain controls.
 packages=(
   # peer lib — must lead the install list so zentui@0.11+ (which peers
   # @earendil-works/pi-tui >=0.80) finds a matching pi-tui in the agent
@@ -94,14 +95,20 @@ packages=(
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$HOME/.pi/agent/npm"
-# Drop any min-release-age guard left by an earlier install — pins are the
-# supply-chain control now.
+# Supply-chain guard: make every `pi install` below honor THIS repo's .npmrc
+# (min-release-age) instead of the user's global ~/.npmrc. pi runs npm from its
+# own agent dir, so pointing npm_config_userconfig at the repo file is what makes
+# the folder's setting win — cwd-independent, no global copy. npm translates
+# min-release-age into a `before` cutoff, so only versions older than the window
+# resolve (exact pins and transitive deps alike). Needs npm >= 11.12.
+# Also drop any stale copy an earlier install left in the agent npm dir, which as
+# a project-level config there would shadow this file.
 rm -f "$HOME/.pi/agent/npm/.npmrc"
 
 failed=()
 for pkg in "${packages[@]}"; do
   echo "==> $pkg"
-  pi install "npm:$pkg" || failed+=("$pkg")
+  npm_config_userconfig="$script_dir/.npmrc" pi install "npm:$pkg" || failed+=("$pkg")
 done
 
 # ── pi-tui de-duplication ────────────────────────────────────────────────────
@@ -283,7 +290,40 @@ node -e '
     }
   } catch {}
 ' "$HOME/.pi/agent/models.json"
-echo "    omlx: dynamic model discovery extension installed (set OMLX_URL to enable, e.g. http://127.0.0.1:8090)"
+echo "    omlx: dynamic model discovery extension installed"
+
+# The extension is a silent no-op when OMLX_URL is unset — the #1 reason "no
+# omlx models show up". So if the user already exported OMLX_URL, or an omlx
+# server answers on the default endpoint, persist the export to their shell
+# profile (idempotent) so discovery just works on the next boot. Otherwise
+# print the tip. The export stays a no-op whenever the server is down.
+omlx_url="${OMLX_URL:-http://127.0.0.1:8090}"
+case "$(basename "${SHELL:-zsh}")" in
+  zsh)  omlx_profile="$HOME/.zshenv" ;;       # read by every zsh context, like pi's other env vars
+  bash) omlx_profile="$HOME/.bash_profile" ;;
+  *)    omlx_profile="$HOME/.profile" ;;
+esac
+
+omlx_reachable=0
+if command -v curl >/dev/null 2>&1 \
+   && curl -fsS --max-time 2 "$omlx_url/v1/models" >/dev/null 2>&1; then
+  omlx_reachable=1
+fi
+
+if [ -n "${OMLX_URL:-}" ] || [ "$omlx_reachable" = "1" ]; then
+  if grep -qsE '^[[:space:]]*export[[:space:]]+OMLX_URL=' "$omlx_profile"; then
+    echo "    omlx: OMLX_URL already exported in $omlx_profile — left as-is"
+  else
+    {
+      printf '\n# oMLX local model discovery (pi-crust). Silent no-op when the server is down.\n'
+      printf 'export OMLX_URL=%s\n' "$omlx_url"
+    } >> "$omlx_profile"
+    echo "    omlx: exported OMLX_URL=$omlx_url in $omlx_profile ($([ "$omlx_reachable" = 1 ] && echo 'server detected' || echo 'from env'))"
+    echo "          open a new shell or 'source $omlx_profile' to pick it up"
+  fi
+else
+  echo "    omlx: no server on $omlx_url — add 'export OMLX_URL=<url>' to $omlx_profile to enable"
+fi
 
 # ── Vendored extensions from little-coder (Apache-2.0) ───────────────────────
 # Fetched directly from the upstream repo rather than npm. They harden small
