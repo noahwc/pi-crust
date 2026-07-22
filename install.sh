@@ -74,7 +74,7 @@ packages=(
   # reliability & efficiency
   pi-lens@3.8.69                        # LSP/linter/type-check feedback loop (8.5k/wk)
   @ff-labs/pi-fff@0.9.6                 # fuzzy file/content search (5.1k/wk)
-  pi-opencode-go-provider@1.0.5            # OpenCode Go gateway provider — required for pi-opencode-go-cache (models.json)
+  # pi-opencode-go-provider@1.0.5            # OpenCode Go gateway provider — not required unless there's a new model, disable for now
   pi-opencode-go-cache@0.3.1            # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
   pi-token-burden@0.6.5                 # token usage monitoring (460/mo)
   

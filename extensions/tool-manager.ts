@@ -94,18 +94,13 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on('session_start', () => {
-    // Only set the initial core tools if nobody else has already narrowed
-    // the active set (e.g. plan-mode restoring a saved selection).
-    // On a fresh session getActiveTools() typically returns the full set
-    // or is empty — either way we intersect with the available tools.
-    const allNames = pi.getAllTools().map(toolName);
-    const coreTools = allNames.filter(name => CORE_TOOLS.has(name));
-
-    // Ensure search_tools is always available even if not in getAllTools() yet
-    if (!coreTools.includes('search_tools')) {
-      coreTools.push('search_tools');
-    }
-
-    pi.setActiveTools(coreTools);
+    // Pass the full core set directly to setActiveTools rather than
+    // intersecting with getAllTools(). Extension load order is not
+    // guaranteed — if tool-manager's session_start fires before another
+    // extension has registered its tools, the intersection silently drops
+    // them (e.g. web_search from pi-web-access). pi ignores names that
+    // aren't registered yet; they activate once their extension loads.
+    // This matches pi-plan-mode's pattern (it passes raw name arrays).
+    pi.setActiveTools([...CORE_TOOLS]);
   });
 }

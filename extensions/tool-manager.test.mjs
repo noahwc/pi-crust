@@ -138,14 +138,7 @@ function initToolManager(pi) {
   });
 
   pi.on('session_start', () => {
-    const allNames = pi.getAllTools().map(toolName);
-    const coreTools = allNames.filter(name => CORE_TOOLS.has(name));
-
-    if (!coreTools.includes('search_tools')) {
-      coreTools.push('search_tools');
-    }
-
-    pi.setActiveTools(coreTools);
+    pi.setActiveTools([...CORE_TOOLS]);
   });
 }
 
@@ -180,7 +173,7 @@ describe('tool-manager', () => {
   // ── session_start: core tool filtering ────────────────────────────────
 
   describe('session_start', () => {
-    it('activates only core tools from getAllTools() — objects', () => {
+    it('activates the full core set, trusting pi to ignore unregistered tools', () => {
       const pi = createMockPi([
         'bash', 'read', 'write', 'edit', 'grep',
         'browser_navigate', 'browser_screenshot', 'figma_inspect',
@@ -193,6 +186,8 @@ describe('tool-manager', () => {
       assert.ok(active.includes('read'), 'core tool read should be active');
       assert.ok(!active.includes('browser_navigate'), 'non-core browser_navigate should be dormant');
       assert.ok(!active.includes('figma_inspect'), 'non-core figma_inspect should be dormant');
+      // web_search should be included in setActiveTools, even if it wasn't registered yet
+      assert.ok(active.includes('web_search'), 'core tool web_search should be requested even if unregistered');
     });
 
     it('setActiveTools receives only strings, never objects', () => {
@@ -208,24 +203,13 @@ describe('tool-manager', () => {
       }
     });
 
-    it('always includes search_tools even if not in getAllTools', () => {
+    it('always includes search_tools in the core set', () => {
       const pi = createMockPi([]);
       initToolManager(pi);
-      // Remove search_tools from _allToolObjects after init
-      pi._allToolObjects = [{ name: 'bash', description: 'bash' }];
       pi._fireSessionStart();
 
       assert.ok(pi.getActiveTools().includes('search_tools'),
         'search_tools must always be in the active set');
-    });
-
-    it('includes search_tools when it IS in getAllTools', () => {
-      const pi = createMockPi(['bash', 'read']);
-      initToolManager(pi);
-      pi._fireSessionStart();
-
-      assert.ok(pi.getActiveTools().includes('search_tools'),
-        'search_tools must be active (registered by init, present in getAllTools)');
     });
 
     it('does not include duplicate tool names', () => {
