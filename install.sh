@@ -29,19 +29,31 @@ case "$pi_version" in
     ;;
 esac
 
+# pi-tui must match the pi binary so extensions (zentui et al.) render with the
+# same TUI build pi core bundles. Prefer the exact patch — identical to pi
+# core's copy — and fall back to the newest patch on the same minor when pi
+# shipped a version pi-tui skipped (e.g. pi 0.80.4 with no pi-tui 0.80.4).
+pi_tui_pin="@earendil-works/pi-tui@${pi_version}"
+if ! npm view "$pi_tui_pin" version >/dev/null 2>&1; then
+  pi_minor="${pi_version%.*}"          # 0.80.3 -> 0.80
+  pi_tui_pin="@earendil-works/pi-tui@~${pi_minor}.0"
+  echo "==> pi-tui ${pi_version} not published; pinning ~${pi_minor}.0 (same minor as pi)"
+fi
+
 # Exact version pins: the last stack verified end-to-end (boot + smoke test).
-# Bump deliberately — re-verify, then update the pin. The .npmrc installed
-# below adds min-release-age=7 on top, so even a bumped pin can't resolve to a
-# release younger than 7 days (supply-chain guard; also covers transitive
-# deps). A young pin fails with ENOVERSIONS — re-run once it ages.
+# Bump deliberately — re-verify, then update the pin. The pins themselves are
+# the supply-chain control here.
 packages=(
   # peer lib — must lead the install list so zentui@0.11+ (which peers
   # @earendil-works/pi-tui >=0.80) finds a matching pi-tui in the agent
   # npm dir. Without this, `pi install` resolves pi-tui from the existing
   # package-lock.json, which still pins whatever pi-tui a prior zentui
   # version pulled in (e.g. 0.74.2 from zentui 0.7.0) — silently breaking
-  # rendering on pi 0.80+. Pinning pi-tui to match the installed pi binary.
-  @earendil-works/pi-tui@0.80.10
+  # rendering on pi 0.80+. Pinned to the installed pi binary via $pi_tui_pin
+  # (resolved above) so the extension-loaded pi-tui always matches pi core's
+  # own bundled renderer — a drifting hardcoded pin mixes two pi-tui builds in
+  # one TUI process, the root of the "TUI feels broken" bugs.
+  "$pi_tui_pin"
 
   # core (Claude Code parity)
   pi-mcp-adapter@2.11.0                 # MCP server support (41k/wk)
@@ -81,25 +93,30 @@ packages=(
   pi-zentui@0.11.0                      # Starship-style statusline + TUI polish (1.5k/wk); bumped from 0.7.0 — 0.7.0 peer-pinned pi-tui@0.74, breaks rendering on pi 0.80+
 )
 
-# min-release-age guard for pi's npm dir (project-scope .npmrc — npm reads it
-# from the package.json root it installs into). npm < 11.12 warns and ignores.
 script_dir=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$HOME/.pi/agent/npm"
-cp "$script_dir/.npmrc" "$HOME/.pi/agent/npm/.npmrc"
-echo "==> min-release-age=7 guard installed (~/.pi/agent/npm/.npmrc)"
+# Drop any min-release-age guard left by an earlier install — pins are the
+# supply-chain control now.
+rm -f "$HOME/.pi/agent/npm/.npmrc"
 
 failed=()
 for pkg in "${packages[@]}"; do
   echo "==> $pkg"
-  if ! pi install "npm:$pkg"; then
-    # Exact pins younger than min-release-age fail (ETARGET "no matching
-    # version ... with a date before"). The pin itself is the verified
-    # control, so bypass the age gate for this one package only — the guard
-    # stays active for every other install and for floating transitive deps.
-    echo "    retrying with min-release-age bypass (pin younger than guard window?)"
-    npm_config_min_release_age=0 pi install "npm:$pkg" || failed+=("$pkg")
-  fi
+  pi install "npm:$pkg" || failed+=("$pkg")
 done
+
+# ── pi-tui de-duplication ────────────────────────────────────────────────────
+# pi-mcp-adapter declares @earendil-works/pi-tui@^0.74 as a dependency but never
+# imports it at runtime, so npm parks a stale nested 0.74.x copy next to the
+# top-level pi-tui (pinned above to the pi binary version). Two pi-tui majors
+# resolvable in one process is a rendering/input hazard — drop every nested copy
+# so only the single top-level pi-tui that matches pi core remains.
+while IFS= read -r dup; do
+  [ -n "$dup" ] || continue
+  rm -rf "$dup"
+  echo "==> pi-tui: removed stale nested copy (${dup#"$HOME/.pi/agent/npm/node_modules/"})"
+done < <(find "$HOME/.pi/agent/npm/node_modules" -type d \
+  -path '*/node_modules/*/node_modules/@earendil-works/pi-tui' 2>/dev/null)
 
 # Native modules (better-sqlite3 via pi-hermes-memory) must be rebuilt against
 # the same Node ABI that pi actually runs under. pi may be installed under multiple
@@ -270,9 +287,18 @@ echo "    omlx: dynamic model discovery extension installed (set OMLX_URL to ena
 # local models (Qwen 27B etc.) against context overflow, malformed calls, and
 # repeated/hallucinated turns. Not tracked by /updates — refresh with
 # LC_REF=main ./install.sh or bump the pinned tag.
+#
+# OFF by default: these interceptors inject "harness intervention" messages and
+# the context-watchdog can wedge a live session on mid-run compaction (upstream
+# oh-my-pi#4786) — behaviour that only pays off when driving small local models.
+# Enable with PI_CRUST_LOCAL_HARDENING=1 ./install.sh. When disabled we also
+# remove any previously-vendored copies, since pi auto-loads every extensions/
+# subdir at boot and a stale interceptor would keep firing and can break the TUI.
+lc_ext_dir="$HOME/.pi/agent/extensions"
+lc_dirs=(_shared read-guard output-parser quality-monitor context-watchdog)
+if [ "${PI_CRUST_LOCAL_HARDENING:-0}" = "1" ]; then
 LC_REF="${LC_REF:-v1.11.0}"
 lc_base="https://raw.githubusercontent.com/itayinbarr/little-coder/${LC_REF}/.pi/extensions"
-lc_ext_dir="$HOME/.pi/agent/extensions"
 mkdir -p "$lc_ext_dir/_shared" \
          "$lc_ext_dir/read-guard" \
          "$lc_ext_dir/output-parser" \
@@ -297,6 +323,17 @@ sed -i.bak \
   "$lc_ext_dir/quality-monitor/quality.ts"
 rm -f "$lc_ext_dir/quality-monitor/quality.ts.bak"
 echo "    little-coder: read-guard, output-parser, quality-monitor, context-watchdog vendored @ ${LC_REF}"
+else
+  lc_removed=0
+  for d in "${lc_dirs[@]}"; do
+    if [ -e "$lc_ext_dir/$d" ]; then rm -rf "$lc_ext_dir/$d"; lc_removed=1; fi
+  done
+  if [ "$lc_removed" = "1" ]; then
+    echo "    little-coder: removed vendored interceptors (set PI_CRUST_LOCAL_HARDENING=1 to re-enable)"
+  else
+    echo "    little-coder: skipped (set PI_CRUST_LOCAL_HARDENING=1 to enable for small local models)"
+  fi
+fi
 
 # auditor: read-only review subagent (Terminal-Bench lesson: fewer tools =
 # sharper tool selection; no bash/edit/write = safe on untrusted diffs).
@@ -361,8 +398,7 @@ echo
 if [ "${#failed[@]}" -gt 0 ]; then
   echo "WARNING: ${#failed[@]} package(s) failed to install:"
   printf '  - %s\n' "${failed[@]}"
-  echo "Each already got a min-release-age bypass retry, so these are real"
-  echo "failures — check the npm error above (network, registry, or bad pin)."
+  echo "Check the npm error above (network, registry, or bad pin)."
 fi
 echo "Done. $(( ${#packages[@]} - ${#failed[@]} ))/${#packages[@]} packages installed."
 echo ""
