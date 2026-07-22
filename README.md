@@ -16,13 +16,13 @@ Re-run anytime; `pi install` skips what's already installed. Every package is **
 
 The script checks these and exits if missing:
 
-- **pi >= 0.80** — `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` (`--ignore-scripts` per pi's supply-chain guidance). Older pi lacks the `pi-ai/compat` export that pi-web-access, pi-hermes-memory, and pi-experiences import. If you have pi under multiple node installs (nvm + homebrew), upgrade the one that wins on `PATH` — `head -1 $(which pi)` is `#!/usr/bin/env node`, so pi runs under your PATH node.
+- **pi >= 0.80** — `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` (`--ignore-scripts` per pi's supply-chain guidance). Older pi lacks the `pi-ai/compat` export that pi-web-access, pi-memory, and pi-experiences import. If you have pi under multiple node installs (nvm + homebrew), upgrade the one that wins on `PATH` — `head -1 $(which pi)` is `#!/usr/bin/env node`, so pi runs under your PATH node.
 - **Node.js 22.19+** — pi-experiences' engine floor; the script's config steps also use `node`.
 - **ripgrep** — `brew install ripgrep`. pi's builtin `grep` tool spawns `rg`, and pi-rtk-optimizer groups `rg` results.
 
 Good to know before first run:
 
-- **First boot is slow (~4 min)** — one-time indexing (hermes session index, fff cache, TS extension transpile). Subsequent boots take seconds.
+- **First boot is slow (~4 min)** — one-time indexing (memory index, fff cache, TS extension transpile). Subsequent boots take seconds.
 - **Figma MCP connection errors at boot are harmless** — the official Dev Mode server (127.0.0.1:3845) is only up while the Figma desktop app runs.
 
 The script also applies token-efficiency config defaults:
@@ -30,7 +30,7 @@ The script also applies token-efficiency config defaults:
 - **Heavy/Situational tools disabled by default** (`extensions: ["!**"]` in `~/.pi/agent/settings.json`) — `pi-agent-browser-native` (~4k tokens), `atlas-vision-mcp` (~1.7k tokens), `@pi-stef/figma`, and `pi-autoresearch` are disabled by default to save context window. Re-enable them via `pi config` mid-session when needed. *(Note: autonomous lazy-loading via tools like `pi-lazy-extensions` exists, but is currently too new for the pi-crust stack).*
 - **pi-subagents compact tool description** (`~/.pi/agent/extensions/subagent/config.json`) — halves its ~4.7k-char always-on tool description.
 - **Official Figma MCP pinned to proxy-only** (`directTools: false` in `~/.pi/agent/mcp.json`) — @pi-stef/figma is the direct-tool path; the official Dev Mode server stays reachable through the `mcp` proxy tool without registering its ~10 tool schemas alongside.
-- **Native module rebuild** — `npm rebuild better-sqlite3` in `~/.pi/agent/npm` so hermes' sqlite binding matches the node ABI pi actually runs under (nvm/homebrew node mismatches otherwise break live session indexing at boot).
+- **Native module rebuild** — `npm rebuild better-sqlite3` in `~/.pi/agent/npm` so sqlite bindings match the node ABI pi actually runs under (nvm/homebrew node mismatches otherwise break live session indexing at boot).
 
 It also shims your Claude Code assets into pi (each step skipped if the source doesn't exist):
 
@@ -48,7 +48,7 @@ Recommended (manual, from the official pi docs):
 - Route models per workload: strong model + `--thinking high` for architecture/debugging, cheap model for routine edits (per-run: `/run worker[model=claude-haiku-4-5] "..."`, or pin `subagents.defaultModel` in settings). Compaction is already on by default (summarizes at the context limit, keeps the last ~20k tokens), so long cheap-model loops don't hit a quality cliff.
 - **OpenCode Go**: after `pi install`, run `/login` → **Use a subscription** → **OpenCode Go** and paste your API key. `pi-opencode-go-cache` then automatically stamps prompt caching on every request — no env vars or `models.json` overrides needed.
 
-## The stack (25 packages)
+## The stack (24 packages)
 
 ### Core — Claude Code parity
 
@@ -60,9 +60,8 @@ Recommended (manual, from the official pi docs):
 | @xynogen/pix-ask                   | 600   | Structured questions to the user                                                                                                                                                                                           |
 | pi-sandbox                         | 827   | OS-level sandboxing (Claude Code sandbox equivalent) — prompts alone don't contain an approved command; chosen over pi-landstrip (2.3k, Linux Landlock only)                                                               |
 | @xaccefy/pi-xtodo                  | 600   | Simplified multi-step todo tracking                                                                                                                                                                                        |
-| pi-hermes-memory                   | 2.4k  | Persistent memory + session search + secret scanning                                                                                                                                                                       |
-| pi-experiences                     | ~700  | Human-reviewed habit learning — proposes "When → Do" habits from repeated corrections, nothing activates without approval. Complements hermes (facts) with behavior. Caveat: brand-new research package, single maintainer |
-| pi-chrono                          | 175   | Checkpoint/rewind (Claude Code `/rewind` equivalent) — captures file state before every turn, `/chrono` rolls back files + forks the session, with diff preview. Stores journals + content-addressed blobs in `~/.pi/chrono/` and ignores `.git` entirely — no project-git pollution. Below the download threshold but the only rewind option that doesn't write into the project `.git`; chosen over pi-rewind (349/wk, stores checkpoints as git refs in the project repo) |
+| pi-memory                          | —     | Persistent memory                                                                                                                                                                                                          |
+| pi-experiences                     | ~700  | Human-reviewed habit learning — proposes "When → Do" habits from repeated corrections, nothing activates without approval. Complements memory (facts) with behavior. Caveat: brand-new research package, single maintainer |
 | pi-stop                            | 432   | Stop-loss tool for long-running/expensive tasks — lets the model abort early when a cost or time threshold is hit                                                                                                          |
 
 ### Planning & review
@@ -117,7 +116,7 @@ Tool-name strings in `quality-monitor` are sed-patched during fetch from little-
 
 ### Known gaps
 
-- ~~Checkpoint/rewind without touching project git~~ — closed by `pi-chrono` (journals + blobs live in `~/.pi/chrono/`, never in the project).
+- **Checkpoint/rewind without touching project git** — no current solution (pi-chrono removed).
 
 ## Setup notes
 
@@ -126,10 +125,10 @@ Tool-name strings in `quality-monitor` are sed-patched during fetch from little-
 - **Local models via [oMLX](https://github.com/jundot/omlx)**: the script installs `extensions/omlx.ts` into `~/.pi/agent/extensions/` — an async extension factory that fetches `/v1/models` from `$OMLX_URL` on every pi boot and registers the provider dynamically. Opt-in: add `export OMLX_URL=http://127.0.0.1:8090` (or wherever your server runs) to your shell profile; without it the extension does nothing. New models appear in `/model` on the next boot with no config edits; when the server is down it's a silent no-op. Context windows come from `max_model_len`; non-chat utilities (OCR/embeddings) are filtered out. For small local models (e.g. Qwen 27B), the vendored little-coder extensions provide additional guardrails (`read-guard`, `context-watchdog`, `output-parser`, `quality-monitor`) — enable them with `PI_CRUST_LOCAL_HARDENING=1 ./install.sh` (off by default; see above). Notes: the dummy `apiKey: "omlx"` is required for keyless local servers to show in `/model`; compat is pinned to `system` role + `max_tokens` for MLX chat templates; flip `reasoning: false` in the extension if you serve a thinking model. Ecosystem alternative if you outgrow it: `@hypabolic/crossbar` (310/wk, pi-hypa's author) — generic Ollama/LM Studio/any-OpenAI-server connector with in-TUI onboarding.
 - **Token usage analysis** - Use `pi -e npm:pi-token-burden` to get a breakdown of token usage by package.
 - **pi-lens LSP server discovery** - `pi-lens` relies on language servers to function. The script installs `typescript-language-server`, `vscode-json-language-server`, and `yaml-language-server` globally into the same Node environment that pi uses (`NVM_BIN`), so pi-lens can discover them automatically.
+- **pi-memory search backend** - `pi-memory` relies on `qmd` for vector search. The script installs `@tobilu/qmd` globally alongside the LSPs.
 - **pi-sandbox configuration** - The script widens `pi-sandbox`'s default `allowRead` config to cover `~/.nvm`, `~/.gitconfig`, `~/.pi`, and project directories. Without this, git subprocesses abort (due to blocked `.gitconfig` reads) and extensions fail to find node.
 
 ## Known overlaps
 
 - **pi-zentui vs plan-mode statusline** — @narumitw/pi-plan-mode emits plan state to the statusline; verify zentui renders it.
 - **pi-opencode-go-cache vs `PI_CACHE_RETENTION=long`** — the env var gets you `prompt_cache_retention` and `prompt_cache_key`, but not `cache_control` breakpoints (pi-ai only stamps those when `cacheControlFormat: "anthropic"` is set in model compat, and opencode-go models don't). The extension sets all three knobs for every opencode-go model. They're additive, not conflicting — keep both.
-- **pi-chrono vs pi-btw / session forking** — pi-chrono hooks `session_before_fork` to restore file state on `/tree` navigation and `/chrono` rollback. pi-btw also forks sessions for side questions. Untested interaction: if a btw side-session fork ever triggers a file restore, drop a note upstream and use `/chrono` explicitly instead.

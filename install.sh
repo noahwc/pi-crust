@@ -62,9 +62,8 @@ packages=(
   pi-sandbox@0.4.3                      # OS-level sandboxing with interactive prompts (827/wk)
   @xaccefy/pi-xtodo@0.2.1               # simplified multi-step todo tracking (600/wk)
   @xynogen/pix-ask@0.2.7                # structured questionnaire UI for ask_user (600/wk)
-  pi-hermes-memory@0.7.23               # persistent memory + session search + secret scanning (2.4k/wk)
+  pi-memory@0.4.0                       # persistent memory
   pi-experiences@0.1.36                 # human-reviewed habit learning (behavioral layer alongside skills/memory)
-  pi-chrono@0.3.2                       # checkpoint/rollback — blobs+journals in ~/.pi/chrono, no project-git pollution (175/wk)
   pi-stop@1.3.0                         # stop-loss tool for long-running/expensive tasks (432/wk)
 
   # planning & review
@@ -151,9 +150,9 @@ echo "==> rebuilding native modules against $("$pi_node" --version) (NMV $("$pi_
 pi_npm="$(dirname "$pi_node")/npm"
 [ ! -x "$pi_npm" ] && pi_npm="$(command -v npm)"
 
-echo "==> installing LSP servers for pi-lens (via $(basename "$pi_node"))"
+echo "==> installing global binary dependencies for extensions (via $(basename "$pi_node"))"
 
-_lsp_install() {
+_global_install() {
   local name="$1"; shift   # display name
   local check="$1"; shift  # binary to probe
   # check in pi's bin dir first, then common global dirs
@@ -168,12 +167,14 @@ _lsp_install() {
   fi
 }
 
-_lsp_install "typescript-language-server" "typescript-language-server" \
+_global_install "typescript-language-server" "typescript-language-server" \
   "typescript-language-server" "typescript"
-_lsp_install "vscode-json-language-server" "vscode-json-language-server" \
+_global_install "vscode-json-language-server" "vscode-json-language-server" \
   "vscode-langservers-extracted"
-_lsp_install "yaml-language-server" "yaml-language-server" \
+_global_install "yaml-language-server" "yaml-language-server" \
   "yaml-language-server"
+_global_install "qmd (pi-memory backend)" "qmd" \
+  "@tobilu/qmd"
 
 # ── config defaults: token efficiency ──────────────────────────────────────
 echo "==> applying config defaults"
@@ -236,6 +237,8 @@ cleanup_paths=(
   "$HOME/.pi/agent/npm/node_modules/@gotgenes/pi-permission-system" # permission-system package
   "$HOME/.pi/agent/npm/node_modules/@isr4el-silv4/loop-guard" # loop-guard package
   "$HOME/.pi/agent/npm/node_modules/pi-shazam"               # pi-shazam package (replaced by pi-lens)
+  "$HOME/.pi/agent/npm/node_modules/pi-hermes-memory"        # pi-hermes-memory package (replaced by pi-memory)
+  "$HOME/.pi/agent/npm/node_modules/pi-chrono"               # pi-chrono package
 )
 for path in "${cleanup_paths[@]}"; do
   if [ -e "$path" ]; then

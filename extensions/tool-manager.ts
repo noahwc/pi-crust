@@ -37,13 +37,17 @@ export default function (pi: ExtensionAPI) {
       const activeTools = pi.getActiveTools();
       const query = params.query.toLowerCase();
       
-      const added = allTools.filter(t =>
-        !activeTools.includes(t) && t.toLowerCase().includes(query)
-      );
+      const getName = (t: any) => typeof t === 'string' ? t : t.name;
+      const activeNames = new Set(activeTools.map(getName));
+
+      const added = allTools.filter(t => {
+        const name = getName(t);
+        return !activeNames.has(name) && name.toLowerCase().includes(query);
+      });
 
       if (added.length === 0) {
         // Return full list of inactive tools to help the caller pick the right query
-        const inactive = allTools.filter(t => !activeTools.includes(t));
+        const inactive = allTools.filter(t => !activeNames.has(getName(t))).map(getName);
         return {
           content: [{ type: 'text', text: `No tools matched "${query}". Available dormant tools: ${inactive.join(', ')}` }],
           details: { added: [], available: inactive }
@@ -53,8 +57,8 @@ export default function (pi: ExtensionAPI) {
       pi.setActiveTools([...activeTools, ...added]);
 
       return {
-        content: [{ type: 'text', text: `Activated ${added.length} tool(s): ${added.join(', ')}` }],
-        details: { added }
+        content: [{ type: 'text', text: `Activated ${added.length} tool(s): ${added.map(getName).join(', ')}` }],
+        details: { added: added.map(getName) }
       };
     },
   });
@@ -84,10 +88,12 @@ export default function (pi: ExtensionAPI) {
       'Agent',
       'get_subagent_result',
       'steer_subagent',
-      // memory (hermes)
-      'memory',
+      // memory (pi-memory)
+      'memory_write',
+      'memory_read',
       'memory_search',
-      'session_search',
+      'memory_status',
+      'scratchpad',
       // lens (lsp)
       'lsp_diagnostics',
       'lsp_navigation',
@@ -99,9 +105,13 @@ export default function (pi: ExtensionAPI) {
       'goal_blocked',
     ]);
     const allTools = pi.getAllTools();
-    const coreTools = allTools.filter(t => desiredCore.has(t));
+    const getName = (t: any) => typeof t === 'string' ? t : t.name;
+    const coreTools = allTools.filter(t => desiredCore.has(getName(t)));
     // search_tools (this extension) is always active.
-    if (!coreTools.includes('search_tools')) coreTools.push('search_tools');
+    if (!coreTools.some(t => getName(t) === 'search_tools')) {
+      const stTool = allTools.find(t => getName(t) === 'search_tools') || 'search_tools';
+      coreTools.push(stTool);
+    }
     pi.setActiveTools(coreTools);
   });
 }
