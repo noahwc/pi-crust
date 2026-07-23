@@ -75,6 +75,7 @@ packages=(
   # reliability & efficiency
   pi-lens@3.8.69                        # LSP/linter/type-check feedback loop (8.5k/wk)
   @ff-labs/pi-fff@0.9.6                 # fuzzy file/content search (5.1k/wk)
+  pi-llama-cpp@0.9.1                    # dynamic llama.cpp model discovery and switching (3.2k/wk)
   # pi-opencode-go-provider@1.0.5            # OpenCode Go gateway provider — not required unless there's a new model, disable for now
   pi-opencode-go-cache@0.3.1            # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
   pi-token-burden@0.6.5                 # token usage monitoring (460/mo)
@@ -269,6 +270,20 @@ node -e '
   fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
 ' "$HOME/.pi/agent/mcp.json"
 echo "    figma (official MCP): proxy-only routing (directTools=false)"
+
+# llama.cpp: pi-llama-cpp discovers models dynamically from the configured
+# server on every pi boot. Keep an existing user/project override; otherwise
+# use pi-crust's expected local port instead of the package's 8080 default.
+llama_server_url=$(node -e '
+  const fs = require("fs");
+  const p = process.argv[1];
+  let s = {};
+  try { s = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
+  s.llamaServerUrl ??= "http://127.0.0.1:8010";
+  fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
+  process.stdout.write(String(s.llamaServerUrl));
+' "$HOME/.pi/agent/settings.json")
+echo "    llama.cpp: dynamic discovery configured at $llama_server_url"
 
 # Local models: oMLX (jundot/omlx, OpenAI-compatible MLX server). Dynamic
 # discovery: extensions/omlx.ts fetches /v1/models on every pi boot and
