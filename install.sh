@@ -18,16 +18,25 @@ command -v rg >/dev/null 2>&1 || {
   exit 1
 }
 
-# pi >= 0.80 required: pi-web-access, pi-hermes-memory, and pi-experiences
-# import @earendil-works/pi-ai/compat, which older pi builds don't export.
+# pi >= 0.80.8 required: pi-llama-cpp uses readStoredCredential, and several
+# extensions import @earendil-works/pi-ai/compat; older pi builds lack one or
+# both exports.
 pi_version=$(pi --version)
-case "$pi_version" in
-  0.[0-7]*.*)
-    echo "pi $pi_version is too old (< 0.80). Upgrade first:"
-    echo "  npm install -g --ignore-scripts @earendil-works/pi-coding-agent"
-    exit 1
-    ;;
-esac
+min_pi_version="0.80.8"
+if ! node -e '
+const parse = (version) =>
+  version.split(".", 3).map((part) => Number.parseInt(part, 10) || 0);
+const current = parse(process.argv[1]);
+const minimum = parse(process.argv[2]);
+for (let i = 0; i < 3; i++) {
+  if (current[i] === minimum[i]) continue;
+  process.exit(current[i] > minimum[i] ? 0 : 1);
+}
+' "$pi_version" "$min_pi_version"; then
+  echo "pi $pi_version is too old (< $min_pi_version). Upgrade first:"
+  echo "  npm install -g --ignore-scripts @earendil-works/pi-coding-agent"
+  exit 1
+fi
 
 # pi-tui must match the pi binary so extensions (zentui et al.) render with the
 # same TUI build pi core bundles. Prefer the exact patch — identical to pi
@@ -39,6 +48,8 @@ if ! npm view "$pi_tui_pin" version >/dev/null 2>&1; then
   pi_tui_pin="@earendil-works/pi-tui@~${pi_minor}.0"
   echo "==> pi-tui ${pi_version} not published; pinning ~${pi_minor}.0 (same minor as pi)"
 fi
+pi_tui_version="$(npm view "$pi_tui_pin" version | tail -n 1)"
+pi_tui_pin="@earendil-works/pi-tui@$pi_tui_version"
 
 # Exact version pins: the last stack verified end-to-end (boot + smoke test).
 # Bump deliberately — re-verify, then update the pin. Pins plus the repo .npmrc
@@ -59,22 +70,22 @@ packages=(
   # core (Claude Code parity)
   pi-mcp-adapter@2.11.0                 # MCP server support (41k/wk)
   pi-web-access@0.13.0                  # web search + URL fetch (29k/wk)
-  @tintinweb/pi-subagents@0.14.2            # Task-style isolated subagents (27.5k/wk)
-  pi-sandbox@0.4.3                      # OS-level sandboxing with interactive prompts (827/wk)
-  @xaccefy/pi-xtodo@0.2.1               # simplified multi-step todo tracking (600/wk)
+  @tintinweb/pi-subagents@0.14.2         # Task-style isolated subagents (27.5k/wk)
+  pi-sandbox@0.6.0                       # OS-level sandboxing with interactive prompts (827/wk)
+  @xaccefy/pi-xtodo@0.5.4               # simplified multi-step todo tracking (600/wk)
   @xynogen/pix-ask@0.2.7                # structured questionnaire UI for ask_user (600/wk)
   pi-memory@0.4.0                       # persistent memory
-  pi-experiences@0.1.36                 # human-reviewed habit learning (behavioral layer alongside skills/memory)
+  pi-experiences@0.1.49                 # human-reviewed habit learning (behavioral layer alongside skills/memory)
   pi-stop@1.3.0                         # stop-loss tool for long-running/expensive tasks (432/wk)
 
   # planning & review
-  @narumitw/pi-plan-mode@0.15.1         # Codex-like read-only /plan (1.6k/wk)
-  @narumitw/pi-goal@0.20.0                  # /goal mode with goal_complete/goal_blocked tools (1.2k/wk)
+  @narumitw/pi-plan-mode@0.24.0         # Codex-like read-only /plan (1.6k/wk)
+  @narumitw/pi-goal@0.24.0              # /goal mode with goal_complete/goal_blocked tools (1.2k/wk)
   pi-slopchop@0.10.1                    # diff review with FIX/DISCUSS annotations (721/wk)
 
   # reliability & efficiency
-  pi-lens@3.8.69                        # LSP/linter/type-check feedback loop (8.5k/wk)
-  @ff-labs/pi-fff@0.9.6                 # fuzzy file/content search (5.1k/wk)
+  pi-lens@3.8.71                        # LSP/linter/type-check feedback loop (8.5k/wk)
+  @ff-labs/pi-fff@0.10.1                # fuzzy file/content search (5.1k/wk)
   pi-llama-cpp@0.9.1                    # dynamic llama.cpp model discovery and switching (3.2k/wk)
   # pi-opencode-go-provider@1.0.5            # OpenCode Go gateway provider — not required unless there's a new model, disable for now
   pi-opencode-go-cache@0.3.1            # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
@@ -86,12 +97,12 @@ packages=(
   pi-package-updater@0.1.1              # startup update notifier + /updates changelog pager
 
   # frontend & design (Figma Config 2026 additions)
-  pi-agent-browser-native@0.2.66        # agent-browser as native tool for UI verification (2.1k/wk)
+  pi-agent-browser-native@0.2.71        # agent-browser as native tool for UI verification (2.1k/wk)
   atlas-vision-mcp@1.2.0                # screenshot vision bridge for text-only models (774/wk)
   @pi-stef/figma@0.3.4                  # Figma REST tools, compact design context (466/wk)
 
   # ui
-  pi-zentui@0.11.0                      # Starship-style statusline + TUI polish (1.5k/wk); bumped from 0.7.0 — 0.7.0 peer-pinned pi-tui@0.74, breaks rendering on pi 0.80+
+  pi-zentui@0.12.0                      # Starship-style statusline + TUI polish (1.5k/wk)
 )
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -112,18 +123,71 @@ for pkg in "${packages[@]}"; do
   npm_config_userconfig="$script_dir/.npmrc" pi install "npm:$pkg" || failed+=("$pkg")
 done
 
-# ── pi-tui de-duplication ────────────────────────────────────────────────────
-# pi-mcp-adapter declares @earendil-works/pi-tui@^0.74 as a dependency but never
-# imports it at runtime, so npm parks a stale nested 0.74.x copy next to the
-# top-level pi-tui (pinned above to the pi binary version). Two pi-tui majors
-# resolvable in one process is a rendering/input hazard — drop every nested copy
-# so only the single top-level pi-tui that matches pi core remains.
-while IFS= read -r dup; do
-  [ -n "$dup" ] || continue
-  rm -rf "$dup"
-  echo "==> pi-tui: removed stale nested copy (${dup#"$HOME/.pi/agent/npm/node_modules/"})"
-done < <(find "$HOME/.pi/agent/npm/node_modules" -type d \
-  -path '*/node_modules/*/node_modules/@earendil-works/pi-tui' 2>/dev/null)
+# ── Pi runtime alignment ─────────────────────────────────────────────────────
+# Some extensions still depend on older Pi releases or the pre-rename
+# @mariozechner scope. Force all extension imports onto the active Pi runtime.
+agent_npm_dir="$HOME/.pi/agent/npm"
+PI_RUNTIME_VERSION="$pi_version" PI_TUI_VERSION="$pi_tui_version" \
+  node - "$agent_npm_dir/package.json" "${packages[@]}" <<'NODE'
+const fs = require("node:fs");
+
+const packageJsonPath = process.argv[2];
+const version = process.env.PI_RUNTIME_VERSION;
+const tuiVersion = process.env.PI_TUI_VERSION;
+const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
+
+packageJson.dependencies ??= {};
+packageJson.overrides ??= {};
+
+for (const spec of process.argv.slice(3)) {
+  const separator = spec.lastIndexOf("@");
+  packageJson.dependencies[spec.slice(0, separator)] = spec.slice(separator + 1);
+}
+
+for (const name of [
+  "@earendil-works/pi-agent-core",
+  "@earendil-works/pi-ai",
+  "@earendil-works/pi-coding-agent",
+]) {
+  packageJson.dependencies[name] = version;
+  packageJson.overrides[name] = `$${name}`;
+}
+packageJson.dependencies["@earendil-works/pi-tui"] = tuiVersion;
+packageJson.overrides["@earendil-works/pi-tui"] = "$@earendil-works/pi-tui";
+
+packageJson.dependencies["@mariozechner/pi-ai"] =
+  `npm:@earendil-works/pi-ai@${version}`;
+packageJson.dependencies["@mariozechner/pi-coding-agent"] =
+  `npm:@earendil-works/pi-coding-agent@${version}`;
+packageJson.dependencies["@mariozechner/pi-tui"] =
+  `npm:@earendil-works/pi-tui@${tuiVersion}`;
+
+// Force patched releases that remain within their dependents' accepted ranges.
+packageJson.overrides["fast-uri"] = "3.1.4";
+packageJson.overrides["protobufjs"] = "7.6.5";
+
+fs.writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`);
+NODE
+
+(
+  cd "$agent_npm_dir"
+  npm_config_userconfig="$script_dir/.npmrc" npm install
+)
+
+# Duplicate TUI/runtime packages create class and renderer identity mismatches.
+# Removing nested copies makes Node resolve every import from the aligned root.
+for scope in "@earendil-works" "@mariozechner"; do
+  for package in pi-agent-core pi-ai pi-coding-agent pi-tui; do
+    while IFS= read -r dup; do
+      [ -n "$dup" ] || continue
+      rm -rf "$dup"
+      echo "==> Pi runtime: removed nested copy (${dup#"$agent_npm_dir/node_modules/"})"
+    done < <(
+      find "$agent_npm_dir/node_modules" -mindepth 3 -type d \
+        -path "*/node_modules/$scope/$package" -prune -print 2>/dev/null
+    )
+  done
+done
 
 # Native modules (better-sqlite3 via pi-hermes-memory) must be rebuilt against
 # the same Node ABI that pi actually runs under. pi may be installed under multiple
@@ -154,35 +218,46 @@ echo "==> rebuilding native modules against $("$pi_node" --version) (NMV $("$pi_
 # ── LSP servers (pi-lens) ──────────────────────────────────────────────────
 # pi-lens uses LSP servers (TypeScript/JSON/YAML) at runtime. Install under
 # the same node as pi so the LSPs are discoverable via NVM_BIN without PATH
-# gymnastics. Only installs if not already present.
+# gymnastics. Exact pins keep stale global helpers from silently lingering.
 pi_npm="$(dirname "$pi_node")/npm"
 [ ! -x "$pi_npm" ] && pi_npm="$(command -v npm)"
+pi_prefix="$(cd "$(dirname "$pi_node")/.." && pwd)"
 
-echo "==> installing global binary dependencies for extensions (via $(basename "$pi_node"))"
+echo "==> synchronizing global binary dependencies for extensions (via $(basename "$pi_node"))"
 
 _global_install() {
-  local name="$1"; shift   # display name
-  local check="$1"; shift  # binary to probe
-  # check in pi's bin dir first, then common global dirs
-  if "$pi_node" -e "require('child_process').execSync('command -v $check', {stdio:'ignore'})" 2>/dev/null \
-     || [ -x "$(dirname "$pi_node")/$check" ] \
-     || [ -x "$HOME/.npm-global/bin/$check" ]; then
-    echo "    $name: already installed"
+  local name="$1"
+  local check="$2"
+  local spec="$3"
+  local package="${spec%@*}"
+  local expected_version="${spec##*@}"
+  local package_json="$pi_prefix/lib/node_modules/$package/package.json"
+  local installed_version=""
+
+  if [ -f "$package_json" ]; then
+    installed_version="$("$pi_node" -p 'require(process.argv[1]).version' "$package_json")"
+  fi
+
+  if [ "$installed_version" = "$expected_version" ] && [ -x "$pi_prefix/bin/$check" ]; then
+    echo "    $name: $expected_version already installed"
   else
-    echo "    $name: installing..."
-    "$pi_node" "$pi_npm" install -g "$@" --silent 2>&1 | grep -E "^(added|npm error)" || true
-    echo "    $name: done"
+    echo "    $name: installing $expected_version..."
+    npm_config_prefix="$pi_prefix" \
+      npm_config_userconfig="$script_dir/.npmrc" \
+      "$pi_node" "$pi_npm" install -g "$spec" --silent
   fi
 }
 
 _global_install "typescript-language-server" "typescript-language-server" \
-  "typescript-language-server" "typescript"
+  "typescript-language-server@5.3.0"
+_global_install "typescript" "tsc" \
+  "typescript@7.0.2"
 _global_install "vscode-json-language-server" "vscode-json-language-server" \
-  "vscode-langservers-extracted"
+  "vscode-langservers-extracted@4.10.0"
 _global_install "yaml-language-server" "yaml-language-server" \
-  "yaml-language-server"
+  "yaml-language-server@1.24.0"
 _global_install "qmd (pi-memory backend)" "qmd" \
-  "@tobilu/qmd"
+  "@tobilu/qmd@2.5.3"
 
 # ── config defaults: token efficiency ──────────────────────────────────────
 echo "==> applying config defaults"
