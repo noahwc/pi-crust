@@ -73,10 +73,12 @@ packages=(
   @tintinweb/pi-subagents@0.14.2         # Task-style isolated subagents (27.5k/wk)
   pi-sandbox@0.6.0                       # OS-level sandboxing with interactive prompts (827/wk)
   @xaccefy/pi-xtodo@0.5.4               # simplified multi-step todo tracking (600/wk)
-  @xynogen/pix-ask@0.2.7                # structured questionnaire UI for ask_user (600/wk)
+  pi-questions@0.3.4                # structured questionnaire UI for ask_user (600/wk)
   pi-memory@0.4.0                       # persistent memory
   pi-experiences@0.1.49                 # human-reviewed habit learning (behavioral layer alongside skills/memory)
   pi-stop@1.3.0                         # stop-loss tool for long-running/expensive tasks (432/wk)
+  pi-render-cache@1.0.4                 # Stop pinning the CPU when streaming (90/wk)
+  pi-loop-police@1.13.0                 # Stop model loops (1729/wk)
 
   # planning & review
   @narumitw/pi-plan-mode@0.24.0         # Codex-like read-only /plan (1.6k/wk)
@@ -87,10 +89,9 @@ packages=(
   pi-lens@3.8.71                        # LSP/linter/type-check feedback loop (8.5k/wk)
   @ff-labs/pi-fff@0.10.1                # fuzzy file/content search (5.1k/wk)
   pi-llama-cpp@0.9.1                    # dynamic llama.cpp model discovery and switching (3.2k/wk)
-  # pi-opencode-go-provider@1.0.5            # OpenCode Go gateway provider — not required unless there's a new model, disable for now
   pi-opencode-go-cache@0.3.1            # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
   pi-token-burden@0.6.5                 # token usage monitoring (460/mo)
-  
+
   # workflow
   pi-btw@0.4.1                          # side questions without polluting history (2.2k/wk)
   pi-autoresearch@1.6.2                 # metric-driven experiment loops (1k/wk)
@@ -262,7 +263,7 @@ _global_install "qmd (pi-memory backend)" "qmd" \
 # ── config defaults: token efficiency ──────────────────────────────────────
 echo "==> applying config defaults"
 
-# (Deferred tool loading replaces hard-disabling heavy tools. The tool-manager 
+# (Deferred tool loading replaces hard-disabling heavy tools. The tool-manager
 # extension below manages initial tool context footprint dynamically.)
 
 # pi-sandbox: pi is sandboxed by default via macOS sandbox-exec, which uses
@@ -316,6 +317,7 @@ cleanup_paths=(
   "$HOME/.pi/agent/extensions/rtk.ts"                       # vendored rtk hook (pre-0.9 stack)
   "$HOME/.pi/agent/extensions/pi-rtk-optimizer"              # rtk-optimizer runtime config dir
   "$HOME/.pi/agent/npm/node_modules/pi-rtk-optimizer"        # rtk-optimizer package
+  "$HOME/.pi/agent/npm/node_modules/@xynogen/pix-ask"      # pi-hypa package
   "$HOME/.pi/agent/npm/node_modules/@hypabolic/pi-hypa"      # pi-hypa package
   "$HOME/.pi/agent/npm/node_modules/@gotgenes/pi-permission-system" # permission-system package
   "$HOME/.pi/agent/npm/node_modules/@isr4el-silv4/loop-guard" # loop-guard package
