@@ -294,9 +294,7 @@ echo "    llama.cpp: dynamic discovery configured at $llama_server_url"
 mkdir -p "$HOME/.pi/agent/extensions"
 cp "$script_dir/extensions/omlx.ts" "$HOME/.pi/agent/extensions/omlx.ts"
 cp "$script_dir/extensions/tool-manager.ts" "$HOME/.pi/agent/extensions/tool-manager.ts"
-cp "$script_dir/extensions/loop-guard.ts" "$HOME/.pi/agent/extensions/loop-guard.ts"
 echo "    tool-manager: deferred tool loading installed (manages active tools on session start)"
-echo "    loop-guard: repetitive-loop detection installed (near-dup tool calls + thinking churn)"
 # Drop any static omlx provider from models.json (the extension owns it now).
 node -e '
   const fs = require("fs");
