@@ -1,16 +1,18 @@
 # Future Work
 
-Implementation-ready roadmap for pi-crust. Written 2026-07-27 from two
-comparative audits — [little-coder](https://github.com/itayinbarr/little-coder)
-and [oh-my-pi](https://github.com/can1357/oh-my-pi) — plus the 25-package
-upgrade pass.
+Implementation-ready roadmap for pi-crust. Written 2026-07-27 from three
+audits — [little-coder](https://github.com/itayinbarr/little-coder),
+[oh-my-pi](https://github.com/can1357/oh-my-pi), and a prompt-caching pass over
+the installed pi 0.81.1 runtime — plus the 25-package upgrade.
 
 Every item carries **why / what / where / done when** so it can be picked up
 cold. Items are tagged by which audit produced them: **[LC]** little-coder,
-**[OMP]** oh-my-pi, **[LC+OMP]** both flagged it independently.
+**[OMP]** oh-my-pi, **[CACHE]** the caching pass, **[LC+OMP]** flagged
+independently by both.
 
-Work top-down: `measure-edit-format` gates the strategic decision, and the P1
-rigor block gates everything else being safe to ship.
+Work top-down. Three things gate large parts of the list:
+`measure-edit-format` (strategy), the P1 rigor block (safety), and
+`cache-metrics` (all caching decisions).
 
 ---
 
@@ -42,6 +44,7 @@ fail importing `@earendil-works/pi-ai/compat`.
 | 219–261 | LSP servers + qmd via `_global_install` |
 | 263–310 | token-efficiency config + pi-sandbox `allowRead` widening |
 | 311–334 | stale-file cleanup for dropped packages |
+| 389–417 | idempotent shell-profile export (`OMLX_URL`) — reusable machinery |
 | 420–471 | little-coder vendoring (`LC_REF`, line 435) |
 | 495+ | Claude Code compat shim, agents dir, summary |
 
@@ -91,9 +94,10 @@ The goal/plan-mode jumps are three minors — read their changelogs.
 
 A curated pi extension bundle aimed at small local models: ~33 extensions,
 30 skills, ~50 test files, a benchmark suite with two accepted Terminal-Bench
-2.0 leaderboard entries, and CI. Apache-2.0. We already vendor four of its
-extensions (`read-guard`, `output-parser`, `quality-monitor`,
-`context-watchdog`) at `LC_REF=v1.11.0`.
+2.0 leaderboard entries, and CI. Apache-2.0. We vendor four of its extensions
+(`read-guard`, `output-parser`, `quality-monitor`, `context-watchdog`) at
+`LC_REF=v1.11.0` — though see `fix-vendored-loading`: they are not currently
+loading.
 
 ### What it does better
 
@@ -119,8 +123,9 @@ extensions (`read-guard`, `output-parser`, `quality-monitor`,
    that loads is the set that ships" — for a stable ~7k cold start. We rely on
    pi auto-discovery over `settings.json` plus every subdir of
    `~/.pi/agent/extensions/`, so unrelated global installs and stale vendored
-   dirs change behavior. Our own README documents this hazard. →
-   `cold-start-budget`, `session-ux-affordances`
+   dirs change behavior. Our own README documents this hazard, and
+   `fix-vendored-loading` is a live instance of it. → `cold-start-budget`,
+   `session-ux-affordances`
 8. We publish no cold-start token budget, despite token efficiency being a
    stated selection criterion. → `cold-start-budget`
 9. Its small-model extensions auto-disable per model. Ours is
@@ -168,7 +173,7 @@ extensions (`read-guard`, `output-parser`, `quality-monitor`,
 18. Our vendoring `curl`s from raw.githubusercontent at a pinned tag and
     `sed`-patches: no checksums, network required, silent breakage if upstream
     moves paths. We take 4 of ~33 extensions and the pin (`v1.11.0`) already
-    trails upstream (`v1.12.0`). → `harden-vendoring`
+    trails upstream (`v1.12.0`). → `harden-vendoring`, `fix-vendored-loading`
 19. Our blast radius is 25 independently-maintained packages (783 audited, 38
     moderate advisories, peer mismatches needing overrides). little-coder owns
     its extensions and depends on pi alone. Inherent to the design center — but
@@ -231,7 +236,8 @@ a rebase target — it's a *replacement*. See `evaluate-omp-adoption`.
 - **Time-travelling stream rules** — a regex match aborts the stream mid-token,
   injects the rule, and retries from that point, so rules cost no context until
   they fire and survive compaction. We pay full context tax for every AGENTS.md
-  rule, always.
+  rule, always. (Note the caching angle: this is also a *cache-preserving*
+  design, since dormant rules never enter the cached prefix.)
 - **Config inheritance** — reads rules, skills and MCP servers already on disk
   from `.claude`, `.cursor`, `.windsurf`, `.gemini`, `.codex`, `.cline`,
   `.github/copilot`, `.vscode`, in native shape. → `config-inheritance`
@@ -240,7 +246,7 @@ a rebase target — it's a *replacement*. See `evaluate-omp-adoption`.
   `git-workflow`
 - DAP debugger, collab relay, ACP, `pr://`-style URI schemes, native in-process
   ripgrep/shell/tree-sitter, plugin marketplace — **accepted gaps, not
-  planned** (see below).
+  planned** (see §11).
 
 ### Where we have something but materially weaker
 
@@ -251,7 +257,7 @@ a rebase target — it's a *replacement*. See `evaluate-omp-adoption`.
 | Web search | 25 backends + site-aware extraction + NVD/OSV/CISA KEV | pi-web-access | — |
 | Model routing | roles, fallback chains on 429/quota, credential rotation, path-scoped model sets | one default model | `model-role-routing` |
 | Review | parallel reviewer subagents, P0–P3 + confidence, ship/no-ship verdict | pi-slopchop annotations | `review-verdict` |
-| Compaction | `snapcompact` **with a SQuAD eval suite** | stock pi compaction | — |
+| Compaction | `snapcompact` **with a SQuAD eval suite** | stock pi compaction | `cache-compaction-policy` |
 | Prompt tuning | maintained per-model artifacts + probe scripts | none | `prompt-tuning-artifacts` |
 | Tool budget | 32 tools, `--tools` pinning, rare ones behind `xd://` | 25 packages all loaded | `cold-start-budget` |
 
@@ -274,18 +280,135 @@ For honesty, and because these are the things an adoption decision would spend:
 
 ---
 
-## 3 · Backlog index
+## 3 · Audit C — prompt caching
 
-27 open items. Tier order is execution order.
+### How pi actually caches (verified in the installed 0.81.1 dist)
+
+From `pi-ai/dist/api/anthropic-messages.js` and `openai-completions.js`:
+
+- `applyAnthropicCacheControl()` stamps exactly three breakpoints, in order:
+  `addCacheControlToSystemPrompt` → `addCacheControlToLastTool` →
+  `addCacheControlToLastConversationMessage`.
+- So the cached prefix is **system prompt → tool definitions → conversation**.
+  Changing an earlier segment invalidates everything after it.
+- `getCacheControl()` reads **`PI_CACHE_RETENTION`** — env only; grep found no
+  config-file surface anywhere in pi-coding-agent. `long` yields `ttl: "1h"` on
+  Anthropic (where `supportsLongCacheRetention`), and on OpenAI-compatible
+  endpoints sets `prompt_cache_retention: "24h"` plus
+  `prompt_cache_key: clampOpenAIPromptCacheKey(sessionId)`.
+- `cache_control` breakpoints are only stamped when the model's compat declares
+  `cacheControlFormat: "anthropic"` — which is why `pi-opencode-go-cache` exists
+  separately for opencode-go models. The README already documents this
+  correctly.
+- **Good news:** `core/system-prompt.js` (109 lines) contains no date, no
+  timestamp, no git branch — nothing volatile. The system segment is stable by
+  construction, so the usual #1 cache killer is already absent.
+
+Pricing shape to reason with (verify against current provider docs before
+relying on it): Anthropic cache **write** ≈ 1.25× base input at 5 min and ≈ 2×
+at 1 h; cache **read** ≈ 0.1× base. A cache miss doesn't merely forfeit the
+discount — it re-pays a premium on the whole prefix at its current size.
+
+### Findings
+
+**C1 · `PI_CACHE_RETENTION=long` is only a printed tip, never applied.**
+`install.sh:540` echoes "Tip: add `export PI_CACHE_RETENTION=long` to your shell
+profile"; `README:46` repeats it. Meanwhile `install.sh:389–417` already
+contains working idempotent shell-profile export machinery — used for
+`OMLX_URL`, with per-shell profile selection (`.zshenv` / `.bash_profile` /
+`.profile`) and a `grep -qsE` guard. The cache setting should use the same
+mechanism. Cheapest win on this page. → `cache-persist-retention`
+
+**C2 · `tool-manager` is a cache-invalidation engine — and it's ours.**
+`extensions/tool-manager.ts` defines a ~24-name `CORE_TOOLS` set and exposes
+`search_tools`, which calls `setActiveTools()` to activate dormant tools
+mid-session. pi stamps `cache_control` on the **last tool in the array**, so
+every `search_tools` call mutates a cached segment and forces a full re-write of
+system + tools + entire conversation at the context depth where it happens.
+
+This is a **direct conflict between two of pi-crust's own goals**. Deferred
+loading saves a bounded few-k of tool JSON on turn 1 — paid at read rates
+thereafter. It can cost an unbounded whole-prefix re-write later, at write
+rates, the first time the model reaches for the browser at 80k context. Nobody
+has measured which side wins; that measurement is the deliverable. →
+`cache-tool-churn`
+
+**C3 · Late-registering MCP tools have the same failure mode, with nothing to
+blame.** `pi-mcp-adapter`, `atlas-vision-mcp` and `@pi-stef/figma` register
+tools from servers that connect asynchronously. If any server's tools land after
+the first request, the tool array changes between turn 1 and turn 2 and the
+cache is dead before the session begins paying off — silently, with no tool call
+in the transcript to explain it. → `cache-mcp-timing`
+
+**C4 · Compaction is a total cache reset.** Compaction rewrites the
+conversation prefix wholesale: every cached token is discarded and the next
+request pays a full write at the new size. Compaction policy is therefore a
+caching decision, not only a context decision. The vendored `context-watchdog`
+exists to intervene on context growth (and is currently not loading — see C9).
+The planned `checkpoint-rewind` work inherits the same property: rewinding
+prunes context, which means a new prefix and a cold cache. →
+`cache-compaction-policy`
+
+**C5 · `ship-skills` will destroy caching if built the obvious way.** That plan
+calls for "a skill-inject style selector so they cost nothing when irrelevant."
+Dynamic injection into the *system* segment mid-session invalidates everything
+downstream. The cache-safe shapes are: resolve skills at session start (stable
+prefix), or inject them as **user-turn content after the last breakpoint**.
+Never mutate the system prompt or tool array mid-session. Recorded now, executed
+inside `ship-skills`. → `cache-aware-skills`
+
+**C6 · There is no visibility into any of this.** pi-ai already tracks
+`cache_creation.ephemeral_1h_input_tokens` / `cacheWrite1h`, and providers
+return read/write/miss counts. `pi-token-burden` and `pi-zentui` are both
+installed. Nothing surfaces cache hit rate, so every finding above is currently
+unfalsifiable. → `cache-metrics`
+
+**C7 · Session boundaries are cache boundaries.** `prompt_cache_key` derives
+from **sessionId**, so a fresh session is always cold even for the same repo and
+an identical prefix; `/resume` reuses the key. Switching model mid-session
+(Ctrl+P, `/model`) also moves to a different cache namespace. Workflow guidance
+rather than code — but it dominates real cost. → `cache-session-continuity`
+
+**C8 · A big stable prefix is an asset, not a liability — if it's reused.**
+25 extensions contribute static `promptSnippet` text and tool definitions. Once
+cached, size is nearly free to re-read (≈0.1×). The break-even question is how
+many turns a session runs. **This partially inverts `cold-start-budget`:** the
+metric that matters is not prefix size, it is **prefix size × cache miss rate**.
+
+**C9 · Live bug — the vendored extensions are not loading.**
+`~/.pi/agent/extensions/` currently contains only `omlx.ts` and
+`tool-manager.ts`. The four vendored little-coder extensions (`read-guard`,
+`output-parser`, `quality-monitor`, `context-watchdog`) and `_shared` are
+**absent**, despite `install.sh:420–471` fetching them and the README listing
+them as shipped. Consequences: `read-guard` and `context-watchdog` are not
+protecting anything, C4's assumptions about `context-watchdog` are void, and the
+"shipped set ≠ loaded set" hazard from little-coder finding 7 is live right now.
+This is precisely the silent-failure mode `harden-vendoring` was written to
+prevent. → `fix-vendored-loading`
+
+---
+
+## 4 · Backlog index
+
+36 open items. Tier order is execution order.
 
 | Tier | id | Source | Blocked by |
 | --- | --- | --- | --- |
 | T0 | `measure-edit-format` | OMP | — |
+| P1 | `fix-vendored-loading` | CACHE | — |
 | P1 | `test-installer` | LC | — |
 | P1 | `add-ci` | LC | — |
 | P1 | `add-license-notice` | LC | — |
 | P1 | `add-uninstall` | LC | — |
-| P1 | `harden-vendoring` | LC | — |
+| P1 | `harden-vendoring` | LC | `fix-vendored-loading` |
+| C0 | `cache-metrics` | CACHE | — |
+| C0 | `cache-persist-retention` | CACHE | — |
+| C1 | `cache-prefix-audit` | CACHE | — |
+| C1 | `cache-tool-churn` | CACHE | `cache-metrics`, `cache-prefix-audit` |
+| C2 | `cache-mcp-timing` | CACHE | `cache-prefix-audit` |
+| C2 | `cache-compaction-policy` | CACHE | `cache-metrics` |
+| C2 | `cache-aware-skills` | CACHE | `ship-skills` |
+| C3 | `cache-session-continuity` | CACHE | — |
 | T1 | `evaluate-omp-adoption` | OMP | `measure-edit-format` |
 | T1 | `lsp-ops-gap` | OMP | — |
 | T1 | `structural-edit` | OMP | — |
@@ -310,11 +433,11 @@ For honesty, and because these are the things an adoption decision would spend:
 
 ---
 
-## 4 · T0 — the measurement that gates the strategy
+## 5 · T0 — the measurement that gates the strategy
 
 ### `measure-edit-format` **[OMP]**
 
-**Why.** See hashline above. We use stock pi edit and have **zero data** on its
+**Why.** See hashline in §2. We use stock pi edit and have **zero data** on its
 failure rate.
 
 **What.** Instrument a real session: count `edit` calls, string-not-found
@@ -323,7 +446,8 @@ model and one cheap/local model — the gap is model-dependent and the
 cheap-model case is where it hurts.
 
 **Where.** `benchmarks/polyglot.py` + `rpc_client.py`; `pi-token-burden` is
-already installed for token accounting.
+already installed for token accounting. **Shares its per-turn token-accounting
+harness with `cache-metrics` — build that once and use it for both.**
 
 **Done when.** There's a number in this file. If retries eat >20% of output
 tokens, edit format is the bottleneck and no amount of package curation
@@ -331,7 +455,19 @@ compensates — that finding reorders everything below it.
 
 ---
 
-## 5 · P1 — rigor (a 26.5 KB script that mutates global state, untested)
+## 6 · P1 — rigor (a 26.5 KB script that mutates global state, untested)
+
+### `fix-vendored-loading` **[CACHE]**
+**Why.** Live bug, found 2026-07-27. `~/.pi/agent/extensions/` holds only
+`omlx.ts` and `tool-manager.ts`; the four vendored little-coder extensions and
+`_shared` are absent even though `install.sh:420–471` fetches them and the
+README lists them as shipped. `read-guard` and `context-watchdog` are protecting
+nothing.
+**What.** Determine whether the `curl` fetch failed silently, the `sed` patch
+aborted, or the stale-file cleanup block (`install.sh:311–334`) removed them.
+Fix, then add a post-install assertion that every extension the installer claims
+to ship is present and loadable.
+**Do together with** `harden-vendoring` — same root cause.
 
 ### `test-installer` **[LC]**
 **Why.** `install.sh` rewrites `~/.pi/agent/npm/package.json`, `settings.json`,
@@ -354,9 +490,10 @@ patching.
 ### `add-uninstall` **[LC]**
 **What.** `uninstall.sh` reversing, in dependency order: pi packages, vendored
 extensions, injected settings/mcp/sandbox keys, npm overrides in
-`~/.pi/agent/npm/package.json`, global helper pins, shell-profile exports.
+`~/.pi/agent/npm/package.json`, global helper pins, shell-profile exports
+(now including `PI_CACHE_RETENTION`).
 
-### `harden-vendoring` **[LC]**
+### `harden-vendoring` **[LC]** — blocked by `fix-vendored-loading`
 **Where.** `install.sh` 420–471, `LC_REF` at 435.
 **What.** Checksum each fetched file, fail loudly on mismatch or missing path,
 bump `LC_REF` v1.11.0 → v1.12.0, replace the brittle `sed` tool-name patching
@@ -364,7 +501,79 @@ with a checked transform that errors when the expected pattern is absent.
 
 ---
 
-## 6 · T1 — highest-leverage capability gaps
+## 7 · C — caching efficiency
+
+Cached prefix order is **system prompt → tool definitions → conversation**
+(§3). Every item here is about not disturbing an earlier segment.
+
+### `cache-metrics` **[CACHE]** — do first
+**Why.** Without hit-rate numbers, nothing else in this section is decidable.
+**What.** Surface per-session cache read / write / miss token counts, in the
+`pi-zentui` statusline and a session-end summary. The data already exists:
+pi-ai tracks `cache_creation.ephemeral_1h_input_tokens` / `cacheWrite1h`, and
+`pi-token-burden` is installed and is the natural host.
+**Done when.** Cache hit rate is visible live, and recorded per session.
+
+### `cache-persist-retention` **[CACHE]**
+**Why.** `PI_CACHE_RETENTION=long` is currently only a tip printed at
+`install.sh:540`. Verified effects: `ttl: "1h"` on Anthropic,
+`prompt_cache_retention: "24h"` + `prompt_cache_key` on OpenAI-compatible
+endpoints. Env is the only surface — there is no config key.
+**What.** Persist the export using the existing idempotent profile-export
+machinery at `install.sh:389–417` (the `OMLX_URL` path), with the same
+per-shell profile selection and `grep -qsE` guard. Provide an opt-out.
+**Document the tradeoff honestly:** 1 h cache writes cost more than 5 min
+writes, so `long` wins on sessions with think-time gaps between turns and loses
+on rapid short ones.
+
+### `cache-prefix-audit` **[CACHE]**
+**What.** Hash the system prompt and the tool array every turn; log when either
+changes, and why. This is what turns `cache-tool-churn` and `cache-mcp-timing`
+from theory into observation.
+**Note.** `core/system-prompt.js` is already verified free of dates,
+timestamps and git branch, so the system segment should never move — the audit
+exists to catch it if an extension makes it move.
+**Pairs with** `cold-start-budget`.
+
+### `cache-tool-churn` **[CACHE]** — blocked by `cache-metrics`, `cache-prefix-audit`
+**Why.** See C2 — `search_tools` → `setActiveTools()` mutates the segment pi
+stamps `cache_control` on, forcing a full prefix re-write at current depth.
+**Options.**
+  (a) make `search_tools` *reveal* descriptions while keeping the tool array
+      static;
+  (b) front-load the full tool set and drop deferred loading, accepting a larger
+      but stable prefix;
+  (c) allow `setActiveTools()` only before the first request.
+**Done when.** A decision backed by measured hit rate and measured tool-JSON
+cost, with `extensions/tool-manager.ts` updated and its tests extended.
+**Note.** This partially inverts `cold-start-budget` — optimise **prefix size ×
+cache miss rate**, not prefix size.
+
+### `cache-mcp-timing` **[CACHE]** — blocked by `cache-prefix-audit`
+**What.** Verify `pi-mcp-adapter`, `atlas-vision-mcp` and `@pi-stef/figma`
+finish registering tools *before* the first request. If that can't be
+guaranteed, force synchronous registration at startup or gate those servers
+behind explicit opt-in.
+
+### `cache-compaction-policy` **[CACHE]** — blocked by `cache-metrics`
+**What.** Define when compaction may fire — natural task boundaries, never
+mid-task — and measure what a compaction costs in re-written cache tokens.
+Ensure `checkpoint-rewind` is designed knowing that rewinding yields a new
+prefix and a cold cache.
+
+### `cache-aware-skills` **[CACHE]** — blocked by `ship-skills`
+A constraint, not standalone work: resolve skills at session start, or inject
+as user-turn content after the last breakpoint. Never mutate the system prompt
+or tool array mid-session.
+
+### `cache-session-continuity` **[CACHE]**
+Documentation. `prompt_cache_key` derives from sessionId: prefer `/resume` over
+a fresh session for related work, and choose the model before the context gets
+deep, since switching mid-session moves cache namespace.
+
+---
+
+## 8 · T1 — highest-leverage capability gaps
 
 ### `evaluate-omp-adoption` **[OMP]** — blocked by `measure-edit-format`
 Decide: replace pi-crust with an omp config repo, or keep the stack and close
@@ -382,17 +591,19 @@ provisions (`install.sh` 252–259: typescript-language-server,
 vscode-langservers-extracted, yaml-language-server).
 **Done when.** `references`, `rename`, and `code actions` are callable tools,
 with rename routed through `workspace/willRenameFiles`.
+**Caching note.** Adding tools grows the cached prefix — fine, as long as they
+are registered at startup and never toggled (see `cache-tool-churn`).
 
 ### `structural-edit` **[OMP]**
 **Why.** No structural search or rewrite — codemods are hand-rolled
 `str_replace`.
 **What.** Wire the ast-grep CLI as an MCP server via the already-present
 `pi-mcp-adapter`, or a thin local extension. Keep preview-then-apply — blind
-structural rewrites are worse than none.
+structural rewrites are worse than none. If MCP, respect `cache-mcp-timing`.
 
 ---
 
-## 7 · T2 — worth doing
+## 9 · T2 — worth doing
 
 ### `command-permission-gate` **[LC]**
 **Why.** pi-sandbox enforces filesystem allowlists only; nothing stops a model
@@ -406,8 +617,9 @@ enabling by default — this is the item most likely to cause daily friction.
 
 ### `ship-skills` **[LC]**
 Per-tool usage skills plus protocol skills (task decomposition, research,
-cite-before-answer). Consider a skill-inject style selector so they cost no
-context when irrelevant. Unblocks `evidence-ledger` and `review-verdict`.
+cite-before-answer). **Must satisfy `cache-aware-skills`:** resolve at session
+start or inject after the last cache breakpoint — never into the system prompt
+mid-session. Unblocks `evidence-ledger` and `review-verdict`.
 
 ### `code-exec-tool` **[OMP]**
 Look for an existing pi REPL extension; otherwise a local extension holding a
@@ -418,6 +630,8 @@ Roles (`default`/`smol`/`slow`/`plan`/`commit`), per-role fallback chains that
 take over on 429/quota with cooldown restore, round-robin credentials with
 session affinity and per-key backoff, path-scoped model sets. First determine
 what pi 0.81 supports natively vs. what needs an extension.
+**Caching note.** Every role switch is a cache-namespace switch (C7). Route by
+role at session start where possible, not mid-conversation.
 
 ### `model-profiles` **[LC]**
 Replace hardcoded llama.cpp `127.0.0.1:8010` and oMLX `:8090` with layered
@@ -430,20 +644,23 @@ LAN/base-URL overrides. Supersedes the old FUTURE.md note about
 ### `config-inheritance` **[OMP]**
 Discover at minimum `AGENTS.md`, `.claude/`,
 `.github/copilot-instructions.md`, and existing MCP server declarations,
-instead of reading only what our installer writes.
+instead of reading only what our installer writes. Resolve at session start so
+the prefix stays stable.
 
 ### `runtime-hardening-toggle` **[LC]**
 Replace install-time `PI_CRUST_LOCAL_HARDENING` with a runtime toggle that
-auto-disables the vendored interceptors for large/cloud models.
+auto-disables the vendored interceptors for large/cloud models. Toggle at
+session start, not mid-session, to avoid moving the prefix.
 
 ### `checkpoint-rewind` **[LC]**
 Resolve the documented README gap (no checkpoint/rewind since pi-chrono was
 dropped) by evaluating little-coder's `checkpoint` extension vs. an ecosystem
-package.
+package. See `cache-compaction-policy`: rewinding is a cold cache by
+construction, so make that cost explicit to the user.
 
 ---
 
-## 8 · T3 — worthwhile, not urgent
+## 10 · T3 — worthwhile, not urgent
 
 ### `benchmark-baseline` **[LC+OMP]**
 Turn `benchmarks/` into a repeatable baseline for the *cloud* config we ship
@@ -453,7 +670,9 @@ Turn `benchmarks/` into a repeatable baseline for the *cloud* config we ship
 ### `cold-start-budget` **[LC+OMP]**
 Measure and document the cold-start context footprint, and assert at boot that
 the loaded extension set matches what the installer intended, so stale or
-unrelated global extensions get detected.
+absent extensions get detected (`fix-vendored-loading` is the live case).
+**Reframed by C8:** optimise **prefix size × cache miss rate**, not prefix size
+alone — a large prefix that always cache-hits is cheap.
 
 ### `evidence-ledger` **[LC]** — blocked by `ship-skills`
 Vendor little-coder's `evidence` + `evidence-compact` (compaction-aware
@@ -463,8 +682,8 @@ write a local equivalent; pair with a cite-before-answer skill.
 ### `session-ux-affordances` **[LC]**
 Persistent `prompt-history`, `/extensions` provenance introspection,
 `shortcuts-help`, `finalize-warn`. The provenance item is the valuable one — it
-directly supports `cold-start-budget` by making the actually-loaded extension
-set visible.
+directly supports `cold-start-budget` and would have surfaced
+`fix-vendored-loading` immediately.
 
 ### `versioning-releases` **[LC]**
 A version constant echoed by `install.sh`, a CHANGELOG, and git tags, so a
@@ -483,7 +702,8 @@ above tests/docs/config.
 
 ### `prompt-tuning-artifacts` **[OMP]** — blocked by `benchmark-baseline`
 A small-model prompt profile plus a probe script measuring tool-description
-token cost. Treat prompt tuning as maintained, versioned engineering.
+token cost. Treat prompt tuning as maintained, versioned engineering. The probe
+directly feeds `cache-tool-churn`'s cost side.
 
 ### `architecture-doc` **[LC]**
 Document the layering — pi core → npm packages → vendored little-coder → local
@@ -496,17 +716,21 @@ loadable from `~/.config/little-coder/extensions/`.
 
 ---
 
-## 9 · Explicit non-goals
+## 11 · Explicit non-goals
 
 These require being a fork, not a stack, and are not planned: DAP debugger,
 collab relay, native Rust core (in-process ripgrep/shell/tree-sitter/PTY),
 plugin marketplace, Windows support, ACP editor integration, `pr://`-style URI
 schemes inside FS-shaped tools.
 
-## 10 · Suggested order
+## 12 · Suggested order
 
 1. Maintenance queue — six pending version bumps, cheap, keeps drift down
-2. `measure-edit-format` — the number that reorders this list
-3. `test-installer` → `add-ci` → `add-license-notice` → `harden-vendoring`
-4. `evaluate-omp-adoption` — with data in hand
-5. Capability work, T1 → T3, per whatever step 4 decides
+2. `fix-vendored-loading` — a live bug; the shipped set isn't the loaded set
+3. `cache-metrics` + `cache-persist-retention` — visibility, then the free win
+4. `measure-edit-format` — shares the token-accounting harness with step 3, and
+   produces the number that reorders this list
+5. `cache-prefix-audit` → `cache-tool-churn` — the real caching decision
+6. `test-installer` → `add-ci` → `add-license-notice` → `harden-vendoring`
+7. `evaluate-omp-adoption` — with data in hand
+8. Remaining caching items, then capability work T1 → T3, per step 7
