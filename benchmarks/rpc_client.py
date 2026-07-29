@@ -47,6 +47,32 @@ def _pi_bin() -> str:
 
 
 @dataclass
+class TurnRecord:
+    """One agent turn: the tool calls it made + the usage it consumed.
+
+    Shared token-accounting harness (FUTURE.md §Phase 1/5): `cache-metrics'
+    and `measure-edit-format` both consume per-turn usage. A turn here is one
+    assistant message; `message_end` carries its `usage`.
+    """
+
+    index: int = 0
+    tool_calls: list[dict] = field(default_factory=list)  # [{name, args, result_text, is_error}]
+    assistant_text: str = ""
+    usage_input: int = 0
+    usage_output: int = 0
+    usage_cache_read: int = 0
+    usage_cache_write: int = 0
+
+    @property
+    def edit_calls(self) -> list[dict]:
+        return [tc for tc in self.tool_calls if tc.get("name") == "edit"]
+
+    @property
+    def edit_errors(self) -> list[dict]:
+        return [tc for tc in self.edit_calls if tc.get("is_error")]
+
+
+@dataclass
 class PromptResult:
     """Outcome of a single prompt_and_collect() call."""
 
@@ -60,10 +86,19 @@ class PromptResult:
     usage_output: int = 0
     usage_cache_read: int = 0
     usage_cache_write: int = 0
+    turns: list[TurnRecord] = field(default_factory=list)  # per-turn detail (Phase 1/5 harness)
 
     @property
     def tool_error_count(self) -> int:
         return sum(1 for tc in self.tool_calls if tc.get("is_error"))
+
+    @property
+    def edit_calls(self) -> list[dict]:
+        return [tc for tc in self.tool_calls if tc.get("name") == "edit"]
+
+    @property
+    def edit_error_count(self) -> int:
+        return sum(1 for tc in self.edit_calls if tc.get("is_error"))
 
 
 class PiRpc:
@@ -232,31 +267,53 @@ class PiRpc:
 
     # ── Public API ─────────────────────────────────────────────────────
     def prompt_and_collect(self, message: str, timeout: float = 900) -> PromptResult:
-        """Send a prompt, drain events until agent_end, return summary."""
+        """Send a prompt, drain events until the agent has fully settled, return summary.
+
+        Drains until `agent_settled` (the "no automatic retry, compaction, or
+        queued continuation will run" signal), NOT merely `agent_end` — between
+        agent_end and agent_settled the agent may re-stream (compaction retry,
+        queued followUp), and sending the next prompt in that window throws
+        "Agent is already processing." agent_settled is the true idle marker.
+        """
         rid = str(uuid.uuid4())
-        self._send({"id": rid, "type": "prompt", "message": message})
+        # streamingBehavior: queue the prompt rather than reject if the prior
+        # agent loop somehow hasn't settled yet (defensive — the drain below
+        # should already guarantee idle, but followUp makes a races a clean
+        # queue instead of a hard crash).
+        self._send({
+            "id": rid,
+            "type": "prompt",
+            "message": message,
+            "streamingBehavior": "followUp",
+        })
         resp = self._await_response(rid, timeout=120)
         if not resp.get("success"):
             raise RuntimeError(f"pi rejected prompt: {resp.get('error')}")
 
         events = self._drain_events_until(
-            lambda ev: ev.get("type") in ("agent_end", "agent_settled", "process_died"),
+            lambda ev: ev.get("type") in ("agent_settled", "process_died"),
             timeout=timeout,
         )
 
         result = PromptResult()
         pending: dict[str, dict] = {}
+        current = TurnRecord(index=0)  # per-turn detail (Phase 1/5 harness)
+        turn_open = False
         for ev in events:
             t = ev.get("type")
             if t == "message_update":
                 delta = ev.get("assistantMessageEvent", {})
                 if delta.get("type") == "text_delta":
-                    result.assistant_text += delta.get("delta", "")
+                    d = delta.get("delta", "")
+                    result.assistant_text += d
+                    current.assistant_text += d
+                    turn_open = True
             elif t == "tool_execution_start":
                 pending[ev.get("toolCallId", "")] = {
                     "name": ev.get("toolName", ""),
                     "args": ev.get("args", {}),
                 }
+                turn_open = True
             elif t == "tool_execution_end":
                 tcid = ev.get("toolCallId", "")
                 entry = pending.pop(tcid, {"name": ev.get("toolName", ""), "args": {}})
@@ -267,6 +324,7 @@ class PiRpc:
                 )
                 entry["is_error"] = bool(ev.get("isError"))
                 result.tool_calls.append(entry)
+                current.tool_calls.append(dict(entry))
             elif t == "message_end":
                 usage = ev.get("message", {}).get("usage", {})
                 if usage:
@@ -274,7 +332,15 @@ class PiRpc:
                     result.usage_output += usage.get("output", 0)
                     result.usage_cache_read += usage.get("cacheRead", 0)
                     result.usage_cache_write += usage.get("cacheWrite", 0)
+                    current.usage_input += usage.get("input", 0)
+                    current.usage_output += usage.get("output", 0)
+                    current.usage_cache_read += usage.get("cacheRead", 0)
+                    current.usage_cache_write += usage.get("cacheWrite", 0)
             elif t == "turn_end":
+                if turn_open:
+                    result.turns.append(current)
+                    current = TurnRecord(index=len(result.turns))
+                    turn_open = False
                 result.turn_count += 1
             elif t == "compaction_end":
                 result.compaction_events += 1
