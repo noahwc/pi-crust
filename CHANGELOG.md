@@ -1,0 +1,166 @@
+# Changelog
+
+All notable changes to pi-crust. Versions are declared by the `PI_CRUST_VERSION`
+constant in `install.sh` and tagged on git. The format is based on Keep a
+Changelog; this project adheres to Semantic Versioning while pre-1.0 (any
+phase may change behavior).
+
+## [0.2.0] — 2026-07-28
+
+Trial-session release: the caching pass and the edit-format pass closed by
+measurement, and a real headless-RPC sandbox gap surfaced.
+
+### Resolved (by measurement → no code change)
+
+- **`cache-tool-churn` → keep `tool-manager`.** Research (pi's
+  `wrapRegisteredTool` routes *added* tools through the cache-preserving
+  `addedToolNames`/`tool_reference` path, and `search_tools` only adds) plus
+  live data (`cache-metrics` showed `cacheWrite=0` across 4–6-turn sessions
+  with tools in use) agree. Deferred tool loading does **not** churn the cached
+  prefix on `supportsToolSearch`-capable (cloud) models. The prior
+  "conflicts with caching, may be removed" caveat in `docs/architecture.md` is
+  withdrawn. See `docs/architecture.md` §"Caching shape".
+- **`measure-edit-format` → clears.** Real runs
+  (`benchmarks/results/measure_edit_format_*.json`) on the opencode-go gateway
+  set: glm-5.2 and mimo-v2.5-pro both 3/3 pass, 0 edit errors, 0% retry-output
+  share (the >20% reorder threshold is far away). No edit-format bottleneck →
+  omp-style hashline edits would buy nothing on this stack. See
+  `docs/TRIALS.md`.
+
+### Changed
+
+- **`min-release-age` supply-chain guard removed.** The repo `.npmrc` key was
+  disabled (`=0`) but every doc advertised `=1` — doc drift that masqueraded as
+  a real guard. Removed for real (2026-07-29, per user request) after it blocked
+  a freshly-published valid pin (pi-web-access 0.15.0). Exact version pinning in
+  `install.sh` is now the sole supply-chain control; `npm_config_userconfig` is
+  still pointed at `.npmrc` so a guard can be re-added there without touching the
+  installer. Fixed across `install.sh`, README, `docs/architecture.md`, FUTURE.
+  Also corrects a false premise in the prior `[0.2.0]` note below — 0.14.0 was
+  pinned believing the guard was active, but it was already off.
+- **pi-web-access `0.13.0 → 0.15.0`** + a new `~/.pi/web-search.json` config
+  block in `install.sh` (merged idempotently): `provider: "all"` fans every
+  query across all eligible providers at once (Exa keyless MCP + TAVILY_API_KEY
+  via env, merged/deduped) — the depth + quota-resilience fix (Tavily quota
+  exhaustion no longer kills search); `summaryModel: "opencode-go/mimo-v2.5-pro"`
+  makes MiMo always synthesize the merged answer; `workflow: "auto-summary"`
+  returns MiMo's synthesis directly to the agent (the package default
+  `summary-review` would time out in agent-driven use and fall back to a
+  deterministic summary, bypassing MiMo). Keys stay in env, not the config
+  file. Edit `~/.pi/web-search.json` to override. (Pinned through to 0.15.0 now
+  that the guard no longer blocks it.)
+- **Added `pi-web-providers@3.5.1` for async deep research only.** Its
+  `web_search` / `web_contents` would clash with pi-web-access (same tool names,
+  different schemas), so `install.sh` writes `~/.pi/agent/web-providers.json`
+  mapping **only** `tools.research` (→ `perplexity` / `sonar-deep-research`);
+  `search` and `contents` are left unmapped, so pi-web-providers registers only
+  the `web_research` tool — call it directly, it dispatches a background job and
+  saves a Markdown report to `.pi/artifacts/research/` on completion. Keeps the
+  cold-start tool array minimal. Switch the backend by changing `tools.research`
+  to `openai` (o4-mini-deep-research), `exa`, `gemini`, `linkup`, or `valyu`.
+
+### Added
+
+- **Shared web-key env file.** `install.sh` seeds `~/.pi/agent/.env` from the
+  new tracked `env.example` on first run (never overwrites an existing one;
+  best-effort fills any of the keys already exported in the invoking shell),
+  `chmod 600`s it, and appends a one-line `set -a; . ~/.pi/agent/.env; set +a` to
+  the shell profile so every shell (and pi's process) inherits the keys. Both
+  pi-web-access and pi-web-providers read from it. The example is named
+  `env.example` (no leading dot) precisely because pi-sandbox `denyWrite`s
+  `.env`/`.env.*` — the visible template dodges the glob.
+- `.gitignore` (excludes `.scratch/`, `__pycache__/`, `.npm-verify-cache/`, real
+  `.env*`; keeps `env.example`).
+- `env.example` — the tracked template (per-provider keys for pi-web-access +
+  pi-web-providers; Exa works keyless, every other line optional).
+- `benchmarks/measure_edit_format.py --tools <allowlist>` passthrough: forces
+  models that avoid `edit` (kimi rewrote files via `bash`/`write`) to use it.
+  The allowlist is recorded in the output JSON (`"tools"` field) so constrained
+  runs are self-documenting.
+- `docs/TRIALS.md` — the live measurement record (moved from `.scratch/`).
+
+### Changed (docs)
+
+- `docs/architecture.md` expanded: caching shape updated with the
+  `addedToolNames` finding + live hit-rate data; new sections for the benchmark
+  harness, the headless-RPC sandbox gap, and extension-authoring facts absorbed
+  from the now-deleted `plan.md`.
+- `FUTURE.md` slimmed to open items only; resolved findings and settled roadmap
+  decisions moved to `docs/architecture.md`.
+- `plan.md` removed (absorbed into `docs/architecture.md`).
+- README §"Vendored from little-coder" default tag corrected `v1.11.0` →
+  `v1.12.0` (doc drift; `install.sh` already pinned `v1.12.0`) and the session-
+  continuity guidance updated to reflect that deferred loading is
+  cache-preserving.
+
+### Known issues (open)
+
+- **Headless `pi --mode rpc` sandboxes die in setup** — intermittent
+  `Sandbox initialization failed: listen EPERM /tmp/claude/srt-mux-*.sock`
+  plus `EPERM ~/.pi-lens/sessionstart.log` abort the RPC subprocess before the
+  model gets a turn. Affects any headless run, not just benchmarks. Fix path
+  tracked as `headless-rpc-sandbox` in FUTURE.md. See `docs/architecture.md`
+  §"Headless RPC sandbox gap".
+
+## [0.1.0] — 2026-07-28
+
+Initial versioned release of the rewritten roadmap + the first concrete
+deliverables of the upgrade plan (FUTURE.md §Phase 1-7).
+
+### Added
+
+- `PI_CRUST_VERSION` constant in `install.sh`; this CHANGELOG.
+- MIT `LICENSE` and `NOTICE` crediting itayinbarr/little-coder (Apache-2.0
+  derivative).
+- `extensions/cache-prefix-audit.ts` — hashes the system prompt + tool array
+  each turn and surfaces a one-line notice when either changes, making
+  cache-invalidation observable. Installed by `install.sh`.
+- `extensions/cache-metrics.ts` — surfaces per-session cache hit rate (read /
+  write / write-1h / base input / output from `turn_end` usage) in the
+  `pi-crust:cache` statusline cell and a summary on `agent_settled`.
+  FUTURE.md Phase 1 cache-metrics delivered as a local extension, not a
+  `pi-token-burden` patch (which would be overwritten on update).
+- `extensions/shipped-loaded-check.ts` — at `session_start`, probes
+  `~/.pi/agent/extensions/` for the expected local-extension set and notifies
+  on any missing file. The surviving fragment of the old `fix-vendored-loading`
+  item, folded into `cold-start-budget`.
+- `PI_CACHE_RETENTION=long` persisted to the user's shell profile (reusing the
+  OMLX export machinery), with opt-out via `PI_CRUST_NO_CACHE_RETENTION=1`.
+- `tests/installer.smoke.test.mjs`, `.shellcheckrc`, and
+  `.github/workflows/ci.yml` (shellcheck + `node --test`).
+- `docs/architecture.md` documenting the layering + runtime-alignment/npm-override
+  mechanism.
+
+### Changed
+
+- Phase 0 maintenance bumps (all verified present on the npm registry):
+  `@tintinweb/pi-subagents` 0.14.2 → 0.14.3; `@narumitw/pi-goal` 0.24.0 →
+  0.27.2; `@narumitw/pi-plan-mode` 0.24.0 → 0.27.0; `@xaccefy/pi-xtodo`
+  0.5.4 → 0.5.6; `pi-agent-browser-native` 0.2.71 → 0.2.72; `pi-sandbox`
+  0.6.0 → 0.6.1.
+- little-coder vendoring hardened (`harden-vendoring`): `LC_REF` bumped
+  v1.11.0 → v1.12.0; each fetched file sha256-verified against a pinned
+  checksum (fail-loud on mismatch/missing path); the tool-name `sed` transform
+  is now checked (errors if an expected pattern is absent upstream). An
+  overridden `LC_REF` skips checksums with a printed notice.
+- `extensions/local-hardening-toggle.ts` added (`runtime-hardening-toggle`):
+  at `session_start`/`model_select` it classifies the active model (local
+  provider set + contextWindow ≤ 64k heuristic) and advises via statusline /
+  warning when interceptors are loaded but a cloud model is active (or vice
+  versa). The installer writes `PI_CRUST_LOCAL_HARDENING_ACTIVE=1` to the shell
+  profile when it fetches the interceptors, which the toggle reads.
+- `FUTURE.md` rewritten: 36 prior items evaluated, obsolete ones dropped
+  (`lsp-ops-gap`, `structural-edit` — pi-lens already delivers; `command-
+  permission-gate`, `ship-skills`, `evaluate-omp-adoption`, etc.), remaining
+  work reordered behind two measurements (cache hit rate; edit-format failure
+  rate). `evidence-ledger` marked "evaluate later" per user direction. See
+  FUTURE.md §"Obsolete".
+
+### Notes
+
+- pi-crust has since replaced `@xynogen/pix-ask` with `pi-questions@0.3.4`
+  (fixed the questionnaire errors that prompted the pix-ask investigation) and
+  added `pi-loop-police@1.13.0` (a maintained loop guard), so the custom
+  `loop-guard.ts` experiment is not pursued.
+- Pre-1.0: major phase releases may shift behavior; re-verify by booting the
+  stack after each bump.
