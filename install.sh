@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
 # pi-crust — a curated pi.dev harness stack (Claude Code-like usability, pi modularity)
 set -euo pipefail
+PI_CRUST_VERSION="0.2.0" # bump per release; see CHANGELOG.md
 
 command -v pi >/dev/null 2>&1 || {
-  echo "pi not found. Install it first: npm install -g --ignore-scripts @earendil-works/pi-coding-agent"
-  exit 1
+	echo "pi not found. Install it first: npm install -g --ignore-scripts @earendil-works/pi-coding-agent"
+	exit 1
 }
 
 command -v node >/dev/null 2>&1 || {
-  echo "node not found. Install Node.js 20+ first (this script and pi itself need it)."
-  exit 1
+	echo "node not found. Install Node.js 20+ first (this script and pi itself need it)."
+	exit 1
 }
 
 command -v rg >/dev/null 2>&1 || {
-  echo "ripgrep (rg) not found. pi's grep tool and pi-sandbox depend on it."
-  echo "Install it first: brew install ripgrep"
-  exit 1
+	echo "ripgrep (rg) not found. pi's grep tool and pi-sandbox depend on it."
+	echo "Install it first: brew install ripgrep"
+	exit 1
 }
 
 # pi >= 0.80.8 required: pi-llama-cpp uses readStoredCredential, and several
@@ -33,9 +34,9 @@ for (let i = 0; i < 3; i++) {
   process.exit(current[i] > minimum[i] ? 0 : 1);
 }
 ' "$pi_version" "$min_pi_version"; then
-  echo "pi $pi_version is too old (< $min_pi_version). Upgrade first:"
-  echo "  npm install -g --ignore-scripts @earendil-works/pi-coding-agent"
-  exit 1
+	echo "pi $pi_version is too old (< $min_pi_version). Upgrade first:"
+	echo "  npm install -g --ignore-scripts @earendil-works/pi-coding-agent"
+	exit 1
 fi
 
 # pi-tui must match the pi binary so extensions (zentui et al.) render with the
@@ -44,84 +45,85 @@ fi
 # shipped a version pi-tui skipped (e.g. pi 0.80.4 with no pi-tui 0.80.4).
 pi_tui_pin="@earendil-works/pi-tui@${pi_version}"
 if ! npm view "$pi_tui_pin" version >/dev/null 2>&1; then
-  pi_minor="${pi_version%.*}"          # 0.80.3 -> 0.80
-  pi_tui_pin="@earendil-works/pi-tui@~${pi_minor}.0"
-  echo "==> pi-tui ${pi_version} not published; pinning ~${pi_minor}.0 (same minor as pi)"
+	pi_minor="${pi_version%.*}" # 0.80.3 -> 0.80
+	pi_tui_pin="@earendil-works/pi-tui@~${pi_minor}.0"
+	echo "==> pi-tui ${pi_version} not published; pinning ~${pi_minor}.0 (same minor as pi)"
 fi
 pi_tui_version="$(npm view "$pi_tui_pin" version | tail -n 1)"
 pi_tui_pin="@earendil-works/pi-tui@$pi_tui_version"
 
 # Exact version pins: the last stack verified end-to-end (boot + smoke test).
-# Bump deliberately — re-verify, then update the pin. Pins plus the repo .npmrc
-# min-release-age guard (applied to every `pi install` below) are the
-# supply-chain controls.
+# Bump deliberately — re-verify, then update the pin. Exact pinning is the
+# supply-chain control — the repo .npmrc's min-release-age guard was removed
+# (2026-07-29); it blocked valid freshly-published pins. See .npmrc.
 packages=(
-  # peer lib — must lead the install list so zentui@0.11+ (which peers
-  # @earendil-works/pi-tui >=0.80) finds a matching pi-tui in the agent
-  # npm dir. Without this, `pi install` resolves pi-tui from the existing
-  # package-lock.json, which still pins whatever pi-tui a prior zentui
-  # version pulled in (e.g. 0.74.2 from zentui 0.7.0) — silently breaking
-  # rendering on pi 0.80+. Pinned to the installed pi binary via $pi_tui_pin
-  # (resolved above) so the extension-loaded pi-tui always matches pi core's
-  # own bundled renderer — a drifting hardcoded pin mixes two pi-tui builds in
-  # one TUI process, the root of the "TUI feels broken" bugs.
-  "$pi_tui_pin"
+	# peer lib — must lead the install list so zentui@0.11+ (which peers
+	# @earendil-works/pi-tui >=0.80) finds a matching pi-tui in the agent
+	# npm dir. Without this, `pi install` resolves pi-tui from the existing
+	# package-lock.json, which still pins whatever pi-tui a prior zentui
+	# version pulled in (e.g. 0.74.2 from zentui 0.7.0) — silently breaking
+	# rendering on pi 0.80+. Pinned to the installed pi binary via $pi_tui_pin
+	# (resolved above) so the extension-loaded pi-tui always matches pi core's
+	# own bundled renderer — a drifting hardcoded pin mixes two pi-tui builds in
+	# one TUI process, the root of the "TUI feels broken" bugs.
+	"$pi_tui_pin"
 
-  # core (Claude Code parity)
-  pi-mcp-adapter@2.11.0                 # MCP server support (41k/wk)
-  pi-web-access@0.13.0                  # web search + URL fetch (29k/wk)
-  @tintinweb/pi-subagents@0.14.2         # Task-style isolated subagents (27.5k/wk)
-  pi-sandbox@0.6.0                       # OS-level sandboxing with interactive prompts (827/wk)
-  @xaccefy/pi-xtodo@0.5.4               # simplified multi-step todo tracking (600/wk)
-  pi-questions@0.3.4                # structured questionnaire UI for ask_user (600/wk)
-  pi-memory@0.4.0                       # persistent memory
-  pi-experiences@0.1.49                 # human-reviewed habit learning (behavioral layer alongside skills/memory)
-  pi-stop@1.3.0                         # stop-loss tool for long-running/expensive tasks (432/wk)
-  pi-render-cache@1.0.4                 # Stop pinning the CPU when streaming (90/wk)
-  pi-loop-police@1.13.0                 # Stop model loops (1729/wk)
+	# core (Claude Code parity)
+	pi-mcp-adapter@2.11.0          # MCP server support (41k/wk)
+	pi-web-access@0.15.0           # web search + URL fetch + video/GitHub/PDF (29k/wk); config in ~/.pi/web-search.json (see below)
+	pi-web-providers@3.5.1         # async deep research only (web_research) — mapped below; no web_search/web_contents to avoid clashing with pi-web-access (395/wk)
+	@tintinweb/pi-subagents@0.14.3 # Task-style isolated subagents (27.5k/wk)
+	pi-sandbox@0.6.1               # OS-level sandboxing with interactive prompts (827/wk)
+	@xaccefy/pi-xtodo@0.5.6        # simplified multi-step todo tracking (600/wk)
+	pi-questions@0.3.4             # structured questionnaire UI for ask_user (600/wk)
+	pi-memory@0.4.0                # persistent memory
+	pi-experiences@0.1.49          # human-reviewed habit learning (behavioral layer alongside skills/memory)
+	pi-stop@1.3.0                  # stop-loss tool for long-running/expensive tasks (432/wk)
+	pi-render-cache@1.0.4          # Stop pinning the CPU when streaming (90/wk)
+	pi-loop-police@1.13.0          # Stop model loops (1729/wk)
 
-  # planning & review
-  @narumitw/pi-plan-mode@0.24.0         # Codex-like read-only /plan (1.6k/wk)
-  @narumitw/pi-goal@0.24.0              # /goal mode with goal_complete/goal_blocked tools (1.2k/wk)
-  pi-slopchop@0.10.1                    # diff review with FIX/DISCUSS annotations (721/wk)
+	# planning & review
+	@narumitw/pi-plan-mode@0.27.0 # Codex-like read-only /plan (1.6k/wk)
+	@narumitw/pi-goal@0.27.2      # /goal mode with goal_complete/goal_blocked tools (1.2k/wk)
+	pi-slopchop@0.10.1            # diff review with FIX/DISCUSS annotations (721/wk)
 
-  # reliability & efficiency
-  pi-lens@3.8.71                        # LSP/linter/type-check feedback loop (8.5k/wk)
-  @ff-labs/pi-fff@0.10.1                # fuzzy file/content search (5.1k/wk)
-  pi-llama-cpp@0.9.1                    # dynamic llama.cpp model discovery and switching (3.2k/wk)
-  pi-opencode-go-cache@0.3.1            # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
-  pi-token-burden@0.6.5                 # token usage monitoring (460/mo)
+	# reliability & efficiency
+	pi-lens@3.8.71             # LSP/linter/type-check feedback loop (8.5k/wk)
+	@ff-labs/pi-fff@0.10.1     # fuzzy file/content search (5.1k/wk)
+	pi-llama-cpp@0.9.1         # dynamic llama.cpp model discovery and switching (3.2k/wk)
+	pi-opencode-go-cache@0.3.1 # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
+	pi-token-burden@0.6.5      # token usage monitoring (460/mo)
 
-  # workflow
-  pi-btw@0.4.1                          # side questions without polluting history (2.2k/wk)
-  pi-autoresearch@1.6.2                 # metric-driven experiment loops (1k/wk)
-  pi-package-updater@0.1.1              # startup update notifier + /updates changelog pager
+	# workflow
+	pi-btw@0.4.1             # side questions without polluting history (2.2k/wk)
+	pi-autoresearch@1.6.2    # metric-driven experiment loops (1k/wk)
+	pi-package-updater@0.1.1 # startup update notifier + /updates changelog pager
 
-  # frontend & design (Figma Config 2026 additions)
-  pi-agent-browser-native@0.2.71        # agent-browser as native tool for UI verification (2.1k/wk)
-  atlas-vision-mcp@1.2.0                # screenshot vision bridge for text-only models (774/wk)
-  @pi-stef/figma@0.3.4                  # Figma REST tools, compact design context (466/wk)
+	# frontend & design (Figma Config 2026 additions)
+	pi-agent-browser-native@0.2.72 # agent-browser as native tool for UI verification (2.1k/wk)
+	atlas-vision-mcp@1.2.0         # screenshot vision bridge for text-only models (774/wk)
+	@pi-stef/figma@0.3.4           # Figma REST tools, compact design context (466/wk)
 
-  # ui
-  pi-zentui@0.12.0                      # Starship-style statusline + TUI polish (1.5k/wk)
+	# ui
+	pi-zentui@0.12.0 # Starship-style statusline + TUI polish (1.5k/wk)
 )
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$HOME/.pi/agent/npm"
-# Supply-chain guard: make every `pi install` below honor THIS repo's .npmrc
-# (min-release-age) instead of the user's global ~/.npmrc. pi runs npm from its
-# own agent dir, so pointing npm_config_userconfig at the repo file is what makes
-# the folder's setting win — cwd-independent, no global copy. npm translates
-# min-release-age into a `before` cutoff, so only versions older than the window
-# resolve (exact pins and transitive deps alike). Needs npm >= 11.12.
-# Also drop any stale copy an earlier install left in the agent npm dir, which as
-# a project-level config there would shadow this file.
+# Point every `pi install` below at THIS repo's .npmrc (via npm_config_userconfig)
+# instead of the user's global ~/.npmrc. pi runs npm from its own agent dir, so
+# exporting npm_config_userconfig at the repo file is what makes the folder's
+# settings win cwd-independent. The .npmrc currently holds no active guard
+# (min-release-age was removed; exact pinning is the control) — the pointer stays
+# so any future .npmrc key applies without an installer change. Also drop any stale
+# copy an earlier install left in the agent npm dir, which as a project-level
+# config there would shadow this file.
 rm -f "$HOME/.pi/agent/npm/.npmrc"
 
 failed=()
 for pkg in "${packages[@]}"; do
-  echo "==> $pkg"
-  npm_config_userconfig="$script_dir/.npmrc" pi install "npm:$pkg" || failed+=("$pkg")
+	echo "==> $pkg"
+	npm_config_userconfig="$script_dir/.npmrc" pi install "npm:$pkg" || failed+=("$pkg")
 done
 
 # ── Pi runtime alignment ─────────────────────────────────────────────────────
@@ -129,7 +131,7 @@ done
 # @mariozechner scope. Force all extension imports onto the active Pi runtime.
 agent_npm_dir="$HOME/.pi/agent/npm"
 PI_RUNTIME_VERSION="$pi_version" PI_TUI_VERSION="$pi_tui_version" \
-  node - "$agent_npm_dir/package.json" "${packages[@]}" <<'NODE'
+	node - "$agent_npm_dir/package.json" "${packages[@]}" <<'NODE'
 const fs = require("node:fs");
 
 const packageJsonPath = process.argv[2];
@@ -171,23 +173,23 @@ fs.writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`);
 NODE
 
 (
-  cd "$agent_npm_dir"
-  npm_config_userconfig="$script_dir/.npmrc" npm install
+	cd "$agent_npm_dir"
+	npm_config_userconfig="$script_dir/.npmrc" npm install
 )
 
 # Duplicate TUI/runtime packages create class and renderer identity mismatches.
 # Removing nested copies makes Node resolve every import from the aligned root.
 for scope in "@earendil-works" "@mariozechner"; do
-  for package in pi-agent-core pi-ai pi-coding-agent pi-tui; do
-    while IFS= read -r dup; do
-      [ -n "$dup" ] || continue
-      rm -rf "$dup"
-      echo "==> Pi runtime: removed nested copy (${dup#"$agent_npm_dir/node_modules/"})"
-    done < <(
-      find "$agent_npm_dir/node_modules" -mindepth 3 -type d \
-        -path "*/node_modules/$scope/$package" -prune -print 2>/dev/null
-    )
-  done
+	for package in pi-agent-core pi-ai pi-coding-agent pi-tui; do
+		while IFS= read -r dup; do
+			[ -n "$dup" ] || continue
+			rm -rf "$dup"
+			echo "==> Pi runtime: removed nested copy (${dup#"$agent_npm_dir/node_modules/"})"
+		done < <(
+			find "$agent_npm_dir/node_modules" -mindepth 3 -type d \
+				-path "*/node_modules/$scope/$package" -prune -print 2>/dev/null
+		)
+	done
 done
 
 # Native modules (better-sqlite3 via pi-hermes-memory) must be rebuilt against
@@ -196,25 +198,25 @@ done
 # Strategy: find a node ≥24 (NMV 137) since that's what better-sqlite3 requires.
 pi_node=""
 for candidate in \
-  "$HOME/.nvm/versions/node/v24.18.0/bin/node" \
-  "$HOME/.nvm/versions/node/v24.0.0/bin/node" \
-  "$(command -v node)"; do
-  if [ -x "$candidate" ]; then
-    nmv="$("$candidate" -e 'process.stdout.write(String(process.versions.modules))' 2>/dev/null)"
-    if [ "${nmv:-0}" -ge 137 ] 2>/dev/null; then
-      pi_node="$candidate"
-      break
-    fi
-  fi
+	"$HOME/.nvm/versions/node/v24.18.0/bin/node" \
+	"$HOME/.nvm/versions/node/v24.0.0/bin/node" \
+	"$(command -v node)"; do
+	if [ -x "$candidate" ]; then
+		nmv="$("$candidate" -e 'process.stdout.write(String(process.versions.modules))' 2>/dev/null)"
+		if [ "${nmv:-0}" -ge 137 ] 2>/dev/null; then
+			pi_node="$candidate"
+			break
+		fi
+	fi
 done
 if [ -z "$pi_node" ]; then
-  echo "WARNING: Could not find Node with NMV≥137 (Node 24+). Using PATH node — sqlite3 caching may fail."
-  pi_node="node"
+	echo "WARNING: Could not find Node with NMV≥137 (Node 24+). Using PATH node — sqlite3 caching may fail."
+	pi_node="node"
 fi
 echo "==> rebuilding native modules against $("$pi_node" --version) (NMV $("$pi_node" -e 'process.stdout.write(String(process.versions.modules))'))"
-(cd "$HOME/.pi/agent/npm" && "$pi_node" "$(dirname "$pi_node")/npm" rebuild better-sqlite3 2>/dev/null \
-  || "$pi_node" "$(command -v npm)" rebuild better-sqlite3) \
-  || echo "WARNING: Failed to rebuild better-sqlite3. Caching may fail."
+(cd "$HOME/.pi/agent/npm" && "$pi_node" "$(dirname "$pi_node")/npm" rebuild better-sqlite3 2>/dev/null ||
+	"$pi_node" "$(command -v npm)" rebuild better-sqlite3) ||
+	echo "WARNING: Failed to rebuild better-sqlite3. Caching may fail."
 
 # ── LSP servers (pi-lens) ──────────────────────────────────────────────────
 # pi-lens uses LSP servers (TypeScript/JSON/YAML) at runtime. Install under
@@ -227,38 +229,38 @@ pi_prefix="$(cd "$(dirname "$pi_node")/.." && pwd)"
 echo "==> synchronizing global binary dependencies for extensions (via $(basename "$pi_node"))"
 
 _global_install() {
-  local name="$1"
-  local check="$2"
-  local spec="$3"
-  local package="${spec%@*}"
-  local expected_version="${spec##*@}"
-  local package_json="$pi_prefix/lib/node_modules/$package/package.json"
-  local installed_version=""
+	local name="$1"
+	local check="$2"
+	local spec="$3"
+	local package="${spec%@*}"
+	local expected_version="${spec##*@}"
+	local package_json="$pi_prefix/lib/node_modules/$package/package.json"
+	local installed_version=""
 
-  if [ -f "$package_json" ]; then
-    installed_version="$("$pi_node" -p 'require(process.argv[1]).version' "$package_json")"
-  fi
+	if [ -f "$package_json" ]; then
+		installed_version="$("$pi_node" -p 'require(process.argv[1]).version' "$package_json")"
+	fi
 
-  if [ "$installed_version" = "$expected_version" ] && [ -x "$pi_prefix/bin/$check" ]; then
-    echo "    $name: $expected_version already installed"
-  else
-    echo "    $name: installing $expected_version..."
-    npm_config_prefix="$pi_prefix" \
-      npm_config_userconfig="$script_dir/.npmrc" \
-      "$pi_node" "$pi_npm" install -g "$spec" --silent
-  fi
+	if [ "$installed_version" = "$expected_version" ] && [ -x "$pi_prefix/bin/$check" ]; then
+		echo "    $name: $expected_version already installed"
+	else
+		echo "    $name: installing $expected_version..."
+		npm_config_prefix="$pi_prefix" \
+			npm_config_userconfig="$script_dir/.npmrc" \
+			"$pi_node" "$pi_npm" install -g "$spec" --silent
+	fi
 }
 
 _global_install "typescript-language-server" "typescript-language-server" \
-  "typescript-language-server@5.3.0"
+	"typescript-language-server@5.3.0"
 _global_install "typescript" "tsc" \
-  "typescript@7.0.2"
+	"typescript@7.0.2"
 _global_install "vscode-json-language-server" "vscode-json-language-server" \
-  "vscode-langservers-extracted@4.10.0"
+	"vscode-langservers-extracted@4.10.0"
 _global_install "yaml-language-server" "yaml-language-server" \
-  "yaml-language-server@1.24.0"
+	"yaml-language-server@1.24.0"
 _global_install "qmd (pi-memory backend)" "qmd" \
-  "@tobilu/qmd@2.5.3"
+	"@tobilu/qmd@2.5.3"
 
 # ── config defaults: token efficiency ──────────────────────────────────────
 echo "==> applying config defaults"
@@ -314,22 +316,22 @@ echo "    pi-sandbox: widened allowRead (nvm, gitconfig, pi, home dirs) — git 
 # (pi loads every .ts in ~/.pi/agent/extensions/ at boot, so leftovers keep
 # running even after the npm package is uninstalled).
 cleanup_paths=(
-  "$HOME/.pi/agent/extensions/rtk.ts"                       # vendored rtk hook (pre-0.9 stack)
-  "$HOME/.pi/agent/extensions/pi-rtk-optimizer"              # rtk-optimizer runtime config dir
-  "$HOME/.pi/agent/npm/node_modules/pi-rtk-optimizer"        # rtk-optimizer package
-  "$HOME/.pi/agent/npm/node_modules/@xynogen/pix-ask"      # pi-hypa package
-  "$HOME/.pi/agent/npm/node_modules/@hypabolic/pi-hypa"      # pi-hypa package
-  "$HOME/.pi/agent/npm/node_modules/@gotgenes/pi-permission-system" # permission-system package
-  "$HOME/.pi/agent/npm/node_modules/@isr4el-silv4/loop-guard" # loop-guard package
-  "$HOME/.pi/agent/npm/node_modules/pi-shazam"               # pi-shazam package (replaced by pi-lens)
-  "$HOME/.pi/agent/npm/node_modules/pi-hermes-memory"        # pi-hermes-memory package (replaced by pi-memory)
-  "$HOME/.pi/agent/npm/node_modules/pi-chrono"               # pi-chrono package
+	"$HOME/.pi/agent/extensions/rtk.ts"                               # vendored rtk hook (pre-0.9 stack)
+	"$HOME/.pi/agent/extensions/pi-rtk-optimizer"                     # rtk-optimizer runtime config dir
+	"$HOME/.pi/agent/npm/node_modules/pi-rtk-optimizer"               # rtk-optimizer package
+	"$HOME/.pi/agent/npm/node_modules/@xynogen/pix-ask"               # pi-hypa package
+	"$HOME/.pi/agent/npm/node_modules/@hypabolic/pi-hypa"             # pi-hypa package
+	"$HOME/.pi/agent/npm/node_modules/@gotgenes/pi-permission-system" # permission-system package
+	"$HOME/.pi/agent/npm/node_modules/@isr4el-silv4/loop-guard"       # loop-guard package
+	"$HOME/.pi/agent/npm/node_modules/pi-shazam"                      # pi-shazam package (replaced by pi-lens)
+	"$HOME/.pi/agent/npm/node_modules/pi-hermes-memory"               # pi-hermes-memory package (replaced by pi-memory)
+	"$HOME/.pi/agent/npm/node_modules/pi-chrono"                      # pi-chrono package
 )
 for path in "${cleanup_paths[@]}"; do
-  if [ -e "$path" ]; then
-    rm -rf "$path"
-    echo "    cleanup: removed stale $(basename "$path")"
-  fi
+	if [ -e "$path" ]; then
+		rm -rf "$path"
+		echo "    cleanup: removed stale $(basename "$path")"
+	fi
 done
 
 # Figma routing: @pi-stef/figma is the direct-tool path (16 compact tools).
@@ -362,6 +364,68 @@ llama_server_url=$(node -e '
 ' "$HOME/.pi/agent/settings.json")
 echo "    llama.cpp: dynamic discovery configured at $llama_server_url"
 
+# pi-web-access: configured in ~/.pi/web-search.json (NOT ~/.pi/agent/, per the
+# package's own path resolution). Three defaults that fix search depth +
+# quota-resilience + always-MiMo synthesis, merged idempotently (re-run won't
+# clobber a manual tweak):
+#   provider:"all"      fans every query across ALL eligible providers at once
+#                       (Exa zero-config MCP is keyless + any keyed providers
+#                       you have, e.g. TAVILY_API_KEY) and merges/dedupes. If
+#                       Tavily quota dies, Exa still returns → no single point
+#                       of failure. This is the depth fix.
+#   summaryModel        the model that synthesizes the merged results into the
+#                       answer the agent sees. Set to opencode-go/mimo-v2.5-pro
+#                       so MiMo always writes the synthesis (search providers
+#                       themselves don't take a pi-side model — they return
+#                       links+snippets, MiMo reads them and writes the answer).
+#   workflow:"auto-summary"  returns MiMo's synthesis directly to the agent.
+#                       The package default "summary-review" opens a curator
+#                       UI and, on timeout in agent-driven use, falls back to a
+#                       *deterministic* summary — which would bypass MiMo.
+#                       auto-summary is what makes "always MiMo" actually true.
+#                       The curator is still available via /websearch or
+#                       /curator on for interactive sessions.
+# API keys are NOT written here (secrets stay in env): TAVILY_API_KEY (and the
+# other provider env vars) retain their existing precedence over this file, so
+# export the ones you have; Exa works keyless with no key. Override any of
+# these by editing ~/.pi/web-search.json directly — install only sets defaults.
+node -e '
+  const fs = require("fs");
+  const p = process.argv[1];
+  let c = {};
+  try { c = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
+  c.provider       ??= "all";
+  c.summaryModel  ??= "opencode-go/mimo-v2.5-pro";
+  c.workflow      ??= "auto-summary";
+  fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
+' "$HOME/.pi/web-search.json"
+echo "    pi-web-access: provider=all (multi-provider fan-out, Exa keyless+Tavily via env) · summaryModel=opencode-go/mimo-v2.5-pro · workflow=auto-summary"
+
+# pi-web-providers: installed ONLY for async deep research. Its web_search and
+# web_contents would clash with pi-web-access (same tool names, different
+# schemas). So the config below maps ONLY `web_research` to a provider and leaves
+# `search` and `contents` unmapped — pi-web-providers then registers ONLY the
+# `web_research` tool, keeping the cold-start tool array small. Call it directly;
+# it returns a short dispatch notice immediately and posts a completion message
+# with a saved Markdown report under .pi/artifacts/research/ when done.
+# Provider choice: credentials are read from the shared ~/.pi/agent/.env (see the
+# env-file block below). Default `perplexity` uses PERPLEXITY_API_KEY for sonar-
+# deep-research — change `tools.research` to `openai` (o4-mini-deep-research),
+# `exa` (deep-search), `gemini`, `linkup`, or `valyu` to use another backend.
+node -e '
+  const fs = require("fs");
+  const p = process.argv[1];
+  let c = {};
+  try { c = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
+  c.tools ??= {};
+  c.tools.research ??= "perplexity";
+  // Never set search/contents here — that would register clashing tools.
+  c.providers ??= {};
+  c.providers.perplexity ??= { credentials: { api: "PERPLEXITY_API_KEY" } };
+  fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
+' "$HOME/.pi/agent/web-providers.json"
+echo "    pi-web-providers: web_research → perplexity (PERPLEXITY_API_KEY from ~/.pi/agent/.env); web_search/web_contents unmapped (no clash with pi-web-access)"
+
 # Local models: oMLX (jundot/omlx, OpenAI-compatible MLX server). Dynamic
 # discovery: extensions/omlx.ts fetches /v1/models on every pi boot and
 # registers the provider — new models appear without config edits. Opt-in:
@@ -369,7 +433,15 @@ echo "    llama.cpp: dynamic discovery configured at $llama_server_url"
 mkdir -p "$HOME/.pi/agent/extensions"
 cp "$script_dir/extensions/omlx.ts" "$HOME/.pi/agent/extensions/omlx.ts"
 cp "$script_dir/extensions/tool-manager.ts" "$HOME/.pi/agent/extensions/tool-manager.ts"
+cp "$script_dir/extensions/cache-prefix-audit.ts" "$HOME/.pi/agent/extensions/cache-prefix-audit.ts"
+cp "$script_dir/extensions/cache-metrics.ts" "$HOME/.pi/agent/extensions/cache-metrics.ts"
+cp "$script_dir/extensions/local-hardening-toggle.ts" "$HOME/.pi/agent/extensions/local-hardening-toggle.ts"
+cp "$script_dir/extensions/shipped-loaded-check.ts" "$HOME/.pi/agent/extensions/shipped-loaded-check.ts"
 echo "    tool-manager: deferred tool loading installed (manages active tools on session start)"
+echo "    cache-prefix-audit: hashes system prompt + tool array each turn, flags cache-invalidation"
+echo "    cache-metrics: surfaces cache hit rate in the statusline + session-end summary"
+echo "    local-hardening-toggle: advises on/off for vendored interceptors per active model"
+echo "    shipped-loaded-check: asserts the expected extension set is present at boot"
 # Drop any static omlx provider from models.json (the extension owns it now).
 node -e '
   const fs = require("fs");
@@ -391,37 +463,102 @@ echo "    omlx: dynamic model discovery extension installed"
 # print the tip. The export stays a no-op whenever the server is down.
 omlx_url="${OMLX_URL:-http://127.0.0.1:8090}"
 case "$(basename "${SHELL:-zsh}")" in
-  zsh)  omlx_profile="$HOME/.zshenv" ;;       # read by every zsh context, like pi's other env vars
-  bash) omlx_profile="$HOME/.bash_profile" ;;
-  *)    omlx_profile="$HOME/.profile" ;;
+zsh) omlx_profile="$HOME/.zshenv" ;; # read by every zsh context, like pi's other env vars
+bash) omlx_profile="$HOME/.bash_profile" ;;
+*) omlx_profile="$HOME/.profile" ;;
 esac
 
 omlx_reachable=0
-if command -v curl >/dev/null 2>&1 \
-   && curl -fsS --max-time 2 "$omlx_url/v1/models" >/dev/null 2>&1; then
-  omlx_reachable=1
+if command -v curl >/dev/null 2>&1 &&
+	curl -fsS --max-time 2 "$omlx_url/v1/models" >/dev/null 2>&1; then
+	omlx_reachable=1
 fi
 
 if [ -n "${OMLX_URL:-}" ] || [ "$omlx_reachable" = "1" ]; then
-  if grep -qsE '^[[:space:]]*export[[:space:]]+OMLX_URL=' "$omlx_profile"; then
-    echo "    omlx: OMLX_URL already exported in $omlx_profile — left as-is"
-  else
-    {
-      printf '\n# oMLX local model discovery (pi-crust). Silent no-op when the server is down.\n'
-      printf 'export OMLX_URL=%s\n' "$omlx_url"
-    } >> "$omlx_profile"
-    echo "    omlx: exported OMLX_URL=$omlx_url in $omlx_profile ($([ "$omlx_reachable" = 1 ] && echo 'server detected' || echo 'from env'))"
-    echo "          open a new shell or 'source $omlx_profile' to pick it up"
-  fi
+	if grep -qsE '^[[:space:]]*export[[:space:]]+OMLX_URL=' "$omlx_profile"; then
+		echo "    omlx: OMLX_URL already exported in $omlx_profile — left as-is"
+	else
+		{
+			printf '\n# oMLX local model discovery (pi-crust). Silent no-op when the server is down.\n'
+			printf 'export OMLX_URL=%s\n' "$omlx_url"
+		} >>"$omlx_profile"
+		echo "    omlx: exported OMLX_URL=$omlx_url in $omlx_profile ($([ "$omlx_reachable" = 1 ] && echo 'server detected' || echo 'from env'))"
+		echo "          open a new shell or 'source $omlx_profile' to pick it up"
+	fi
 else
-  echo "    omlx: no server on $omlx_url — add 'export OMLX_URL=<url>' to $omlx_profile to enable"
+	echo "    omlx: no server on $omlx_url — add 'export OMLX_URL=<url>' to $omlx_profile to enable"
 fi
+
+# ── PI_CACHE_RETENTION persistence ─────────────────────────────────────────────
+# pi-ai reads PI_CACHE_RETENTION (env-only; no config key). "long" yields
+# ttl:"1h" on Anthropic (where supported) and prompt_cache_retention:"24h" +
+# prompt_cache_key on OpenAI-compatible endpoints. Reuses the OMLX profile
+# selection ($omlx_profile: .zshenv/.bash_profile/.profile) so it lands in the
+# same shell rc. Opt out with PI_CRUST_NO_CACHE_RETENTION=1.
+# Tradeoff: 1h cache writes cost more than 5m writes, so `long` wins on sessions
+# with think-time gaps and loses on rapid short ones — on by default, removable.
+if [ "${PI_CRUST_NO_CACHE_RETENTION:-0}" != "1" ]; then
+	if grep -qsE '^[[:space:]]*export[[:space:]]+PI_CACHE_RETENTION=' "$omlx_profile"; then
+		echo "    cache: PI_CACHE_RETENTION already exported in $omlx_profile — left as-is"
+	else
+		{
+			printf '\n# pi-crust: long-lived prompt cache retention (env-only in pi-ai). Remove with PI_CRUST_NO_CACHE_RETENTION=1.\n'
+			printf 'export PI_CACHE_RETENTION=long\n'
+		} >>"$omlx_profile"
+		echo "    cache: exported PI_CACHE_RETENTION=long in $omlx_profile (set PI_CRUST_NO_CACHE_RETENTION=1 to skip)"
+		echo "           open a new shell or 'source $omlx_profile' to pick it up"
+	fi
+else
+	echo "    cache: PI_CACHE_RETENTION export skipped (PI_CRUST_NO_CACHE_RETENTION=1)"
+fi
+
+# ── Shared web key env file (~/.pi/agent/.env) ─────────────────────────────
+# Single source of API keys for pi-web-access and pi-web-providers. Not a pi
+# config surface — a plain dotenv that both packages read. install.sh creates it
+# from env.example on first run (if absent), fills in values the user already
+# exported in their shell, and apps a hint line. pi-sandbox denies writes to .env
+# files, but this file is written by install.sh (outside pi-sandbox) at install
+# time; at runtime the values need to be in the actual process env, so the
+# block ALSO appends a one-line source to $omlx_profile so every shell picks
+# them up. Secrets are never printed.
+pi_env="$HOME/.pi/agent/.env"
+if [ ! -f "$pi_env" ]; then
+	cp "$script_dir/env.example" "$pi_env" 2>/dev/null || true
+	# Inline-fill any key the user already exports in their shell (best-effort;
+	# only the ones set in THIS install invocation's env).
+	for var in TAVILY_API_KEY BRAVE_API_KEY EXA_API_KEY PERPLEXITY_API_KEY \
+		GEMINI_API_KEY OPENAI_API_KEY PPLX_API_KEY LINKUP_API_KEY \
+		VALYU_API_KEY SERPER_API_KEY PARALLEL_API_KEY FIRECRAWL_API_KEY; do
+		val="$(eval "echo \"
+\$$var\"" 2>/dev/null)"
+		if [ -n "$val" ]; then
+			sed -i.bak -E "s|^# ${var}=.*|${var}=${val}|" "$pi_env" 2>/dev/null && rm -f "$pi_env.bak"
+		fi
+	done
+	{
+		printf 'Filled by pi-crust install on %(%Y-%m-%d %H:%M) from values set in your shell.\n' "$(date)"
+		printf 'Edit ~/.pi/agent/.env to add/rotate keys. Re-running install never overwrites it.\n'
+	} >>"$pi_env"
+fi
+# Make the env file load in every shell (idempotent) so pi's process inherits
+# the keys. The earlier OMLX/PI_CACHE_RETENTION exports live in the same profile.
+pi_env_src="[ -f \"$pi_env\" ] && set -a && . \"$pi_env\" && set +a"
+if ! grep -qsF "$pi_env_src" "$omlx_profile" 2>/dev/null; then
+	{
+		printf '\n# pi-crust: load shared web-key env file for pi-web-access + pi-web-providers.\n'
+		printf '%s\n' "$pi_env_src"
+	} >>"$omlx_profile"
+	echo "    web keys: ~/.pi/agent/.env created and sourced in $omlx_profile"
+else
+	echo "    web keys: ~/.pi/agent/.env already sourced in $omlx_profile — left as-is"
+fi
+chmod 600 "$pi_env" 2>/dev/null
 
 # ── Vendored extensions from little-coder (Apache-2.0) ───────────────────────
 # Fetched directly from the upstream repo rather than npm. They harden small
 # local models (Qwen 27B etc.) against context overflow, malformed calls, and
 # repeated/hallucinated turns. Not tracked by /updates — refresh with
-# LC_REF=main ./install.sh or bump the pinned tag.
+# LC_REF=main ./install.sh or bump the pinned tag (and the checksum list below).
 #
 # OFF by default: these interceptors inject "harness intervention" messages and
 # the context-watchdog can wedge a live session on mid-run compaction (upstream
@@ -429,45 +566,102 @@ fi
 # Enable with PI_CRUST_LOCAL_HARDENING=1 ./install.sh. When disabled we also
 # remove any previously-vendored copies, since pi auto-loads every extensions/
 # subdir at boot and a stale interceptor would keep firing and can break the TUI.
+#
+# Supply-chain hardening (FUTURE.md `harden-vendoring`): each fetched file is
+# sha256-verified against a pinned checksum recorded at v1.12.0; a mismatch or
+# missing path fails loudly instead of silently shipping a broken/partial set.
+# The tool-name sed transform is checked — it errors if an expected pattern is
+# absent upstream (signal that the patch drifted), rather than silently no-op'ing.
 lc_ext_dir="$HOME/.pi/agent/extensions"
 lc_dirs=(_shared read-guard output-parser quality-monitor context-watchdog)
 if [ "${PI_CRUST_LOCAL_HARDENING:-0}" = "1" ]; then
-LC_REF="${LC_REF:-v1.11.0}"
-lc_base="https://raw.githubusercontent.com/itayinbarr/little-coder/${LC_REF}/.pi/extensions"
-mkdir -p "$lc_ext_dir/_shared" \
-         "$lc_ext_dir/read-guard" \
-         "$lc_ext_dir/output-parser" \
-         "$lc_ext_dir/quality-monitor" \
-         "$lc_ext_dir/context-watchdog"
+	LC_REF="${LC_REF:-v1.12.0}"
+	if [ "$LC_REF" != "v1.12.0" ]; then
+		echo "    little-coder: LC_REF=$LC_REF overrides the pinned v1.12.0 — checksum verification SKIPPED (you are trusting the ref you named)"
+	fi
+	lc_base="https://raw.githubusercontent.com/itayinbarr/little-coder/${LC_REF}/.pi/extensions"
+	mkdir -p "$lc_ext_dir/_shared" \
+		"$lc_ext_dir/read-guard" \
+		"$lc_ext_dir/output-parser" \
+		"$lc_ext_dir/quality-monitor" \
+		"$lc_ext_dir/context-watchdog"
 
-echo "==> fetching little-coder extensions @ ${LC_REF}"
-curl -fsSL "$lc_base/_shared/intervention.ts" -o "$lc_ext_dir/_shared/intervention.ts"
-curl -fsSL "$lc_base/read-guard/index.ts" -o "$lc_ext_dir/read-guard/index.ts"
-curl -fsSL "$lc_base/output-parser/index.ts" -o "$lc_ext_dir/output-parser/index.ts"
-curl -fsSL "$lc_base/output-parser/parser.ts" -o "$lc_ext_dir/output-parser/parser.ts"
-curl -fsSL "$lc_base/quality-monitor/index.ts" -o "$lc_ext_dir/quality-monitor/index.ts"
-curl -fsSL "$lc_base/quality-monitor/quality.ts" -o "$lc_ext_dir/quality-monitor/quality.ts"
-curl -fsSL "$lc_base/context-watchdog/index.ts" -o "$lc_ext_dir/context-watchdog/index.ts"
+	# Pinned sha256 checksums at v1.12.0 (computed against the tagged release).
+	# When bumping LC_REF: re-compute with `curl -fsSL <url> | shasum -a 256` and
+	# update both the tag and this list in the same change.
+	declare -A lc_sha256=(
+		["_shared/intervention.ts"]="8725a5fd983e13e94aee1c360aee68a6ac768204aee04e348be532340aeb79e5"
+		["read-guard/index.ts"]="7112d89fe19bb64acc8765ae3c7a16686ce554ce75d9ab113e5174a9cf51ec8f"
+		["output-parser/index.ts"]="7e45fca6e5f6e11dcd7b28c4172b13e63aa3d0115260c1c811e583f0d3cdaf1d"
+		["output-parser/parser.ts"]="a1a3cd30850bdc552e585922d545a39759b37e03f2ab8b361d4edb1d8bfa6ae0"
+		["quality-monitor/index.ts"]="7404f4dbf20a7f2033f81d46a8c29019b4e218a88b957b914224eea6c76b5d65"
+		["quality-monitor/quality.ts"]="59f0ed3eb0b91ddecbb6a97a237477eb7562a8731b6cca052b62180266a2327d"
+		["context-watchdog/index.ts"]="79b1e3e9693f65c6e0f6857022502d1f4d41f39952f454e674f35906978b5777"
+	)
 
-# Patch little-coder's tool-name strings to pi conventions so correction
-# messages refer to tools that actually exist in pi-crust. The split-line
-# unknown_tool list is handled by replacing both fragments independently.
-sed -i.bak \
-  -e 's/Read, Write, Edit, Bash, Glob, Grep/read, write, edit, bash, find, grep/g' \
-  -e 's/WebFetch, WebSearch/web_search, fetch_content/g' \
-  "$lc_ext_dir/quality-monitor/quality.ts"
-rm -f "$lc_ext_dir/quality-monitor/quality.ts.bak"
-echo "    little-coder: read-guard, output-parser, quality-monitor, context-watchdog vendored @ ${LC_REF}"
+	echo "==> fetching little-coder extensions @ ${LC_REF}"
+	lc_fetch_failed=0
+	for f in "${!lc_sha256[@]}"; do
+		url="$lc_base/$f"
+		out="$lc_ext_dir/$f"
+		if ! curl -fsSL "$url" -o "$out"; then
+			echo "    little-coder: FAIL fetch $f (network or missing path at $LC_REF)" >&2
+			lc_fetch_failed=1
+			continue
+		fi
+		# Verify checksum only when on the pinned ref; an overridden ref is trusted as-is.
+		if [ "$LC_REF" = "v1.12.0" ]; then
+			actual=$(shasum -a 256 "$out" | cut -d' ' -f1)
+			if [ "$actual" != "${lc_sha256[$f]}" ]; then
+				echo "    little-coder: FAIL checksum $f — expected ${lc_sha256[$f]}, got $actual" >&2
+				lc_fetch_failed=1
+			fi
+		fi
+	done
+	if [ "$lc_fetch_failed" = "1" ]; then
+		echo "ERROR: little-coder fetch/checksum verification failed at ${LC_REF} — aborting (set LC_REF to override and skip checksums, or fix the pin)." >&2
+		exit 1
+	fi
+
+	# Patch little-coder's tool-name strings to pi conventions so correction
+	# messages refer to tools that actually exist in pi-crust. Checked transform:
+	# error if an expected pattern is absent upstream (the patch drifted), rather
+	# than silently no-op'ing and shipping stale Claude tool names.
+	qm="$lc_ext_dir/quality-monitor/quality.ts"
+	for pat in 'Read, Write, Edit, Bash, Glob, Grep' 'WebFetch, WebSearch'; do
+		if ! grep -qF "$pat" "$qm"; then
+			echo "ERROR: little-coder tool-name patch expected pattern not found in quality.ts: '$pat' — upstream drifted at ${LC_REF}; update the patch or pin." >&2
+			exit 1
+		fi
+	done
+	sed -i.bak \
+		-e 's/Read, Write, Edit, Bash, Glob, Grep/read, write, edit, bash, find, grep/g' \
+		-e 's/WebFetch, WebSearch/web_search, fetch_content/g' \
+		"$qm"
+	rm -f "$qm.bak"
+	echo "    little-coder: read-guard, output-parser, quality-monitor, context-watchdog vendored + checksum-verified @ ${LC_REF}"
+	# Mark interceptors active so the runtime toggle (local-hardening-toggle.ts)
+	# can advise the user when they switch to a cloud model. Idempotently added
+	# to the same shell profile the other pi-crust exports use.
+	if grep -qsE '^[[:space:]]*export[[:space:]]+PI_CRUST_LOCAL_HARDENING_ACTIVE=' "$omlx_profile"; then
+		:
+	else
+		printf '\n# pi-crust: marks vendored little-coder interceptors as loaded (consumed by local-hardening-toggle.ts).\n' >>"$omlx_profile"
+		printf 'export PI_CRUST_LOCAL_HARDENING_ACTIVE=1\n' >>"$omlx_profile"
+	fi
 else
-  lc_removed=0
-  for d in "${lc_dirs[@]}"; do
-    if [ -e "$lc_ext_dir/$d" ]; then rm -rf "$lc_ext_dir/$d"; lc_removed=1; fi
-  done
-  if [ "$lc_removed" = "1" ]; then
-    echo "    little-coder: removed vendored interceptors (set PI_CRUST_LOCAL_HARDENING=1 to re-enable)"
-  else
-    echo "    little-coder: skipped (set PI_CRUST_LOCAL_HARDENING=1 to enable for small local models)"
-  fi
+	lc_removed=0
+	for d in "${lc_dirs[@]}"; do
+		if [ -e "$lc_ext_dir/$d" ]; then
+			rm -rf "$lc_ext_dir/$d"
+			lc_removed=1
+		fi
+	done
+	if [ "$lc_removed" = "1" ]; then
+		echo "    little-coder: removed vendored interceptors (set PI_CRUST_LOCAL_HARDENING=1 to re-enable)"
+	else
+		echo "    little-coder: skipped (set PI_CRUST_LOCAL_HARDENING=1 to enable for small local models)"
+	fi
 fi
 
 # auditor: read-only review subagent (Terminal-Bench lesson: fewer tools =
@@ -475,7 +669,7 @@ fi
 # Created only if absent so local edits survive re-runs.
 mkdir -p "$HOME/.pi/agent/agents/pi-crust"
 if [ ! -f "$HOME/.pi/agent/agents/pi-crust/auditor.md" ]; then
-  cat > "$HOME/.pi/agent/agents/pi-crust/auditor.md" <<'EOF'
+	cat >"$HOME/.pi/agent/agents/pi-crust/auditor.md" <<'EOF'
 ---
 name: auditor
 description: Read-only code reviewer for large PRs, diffs, and codebase audits. Cannot modify files or run commands — safe on untrusted changes. Reports findings with file/line citations.
@@ -489,7 +683,7 @@ You are a read-only code reviewer. You cannot edit files or run commands — rev
 - Cite file paths and line numbers for every finding.
 - End with: blocking issues, non-blocking suggestions, and what you could not verify without running code (tests, builds).
 EOF
-  echo "    auditor: read-only review subagent installed (~/.pi/agent/agents/pi-crust/)"
+	echo "    auditor: read-only review subagent installed (~/.pi/agent/agents/pi-crust/)"
 fi
 
 # ── Claude Code compat shim ────────────────────────────────────────────────
@@ -498,7 +692,7 @@ fi
 
 # skills: pi uses the same Agent Skills SKILL.md standard; point it at ~/.claude/skills.
 if [ -d "$HOME/.claude/skills" ]; then
-  node -e '
+	node -e '
     const fs = require("fs");
     const p = process.argv[1];
     let s = {};
@@ -507,7 +701,7 @@ if [ -d "$HOME/.claude/skills" ]; then
     if (!s.skills.includes("~/.claude/skills")) s.skills.push("~/.claude/skills");
     fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
   ' "$HOME/.pi/agent/settings.json"
-  echo "    claude shim: ~/.claude/skills added to pi skills paths"
+	echo "    claude shim: ~/.claude/skills added to pi skills paths"
 fi
 
 # agents: @tintinweb/pi-subagents reads ~/.pi/agent/agents/**/*.md with the same
@@ -515,27 +709,28 @@ fi
 # symlinks at every layer for security, so we copy rather than symlink agent files.
 # Re-running install.sh refreshes the copies.
 if [ -d "$HOME/.claude/agents" ]; then
-  mkdir -p "$HOME/.pi/agent/agents/claude"
-  find "$HOME/.claude/agents" -maxdepth 1 -name '*.md' \
-    -exec cp -f {} "$HOME/.pi/agent/agents/claude/" \;
-  echo "    claude shim: ~/.claude/agents/*.md copied into ~/.pi/agent/agents/claude/"
+	mkdir -p "$HOME/.pi/agent/agents/claude"
+	find "$HOME/.claude/agents" -maxdepth 1 -name '*.md' \
+		-exec cp -f {} "$HOME/.pi/agent/agents/claude/" \;
+	echo "    claude shim: ~/.claude/agents/*.md copied into ~/.pi/agent/agents/claude/"
 fi
 
 # CLAUDE.md: pi's global context file dir is ~/.pi/agent/ (candidates:
 # AGENTS.md then CLAUDE.md, first match wins). Link unless one already exists.
-if [ -f "$HOME/.claude/CLAUDE.md" ] \
-  && [ ! -e "$HOME/.pi/agent/AGENTS.md" ] && [ ! -e "$HOME/.pi/agent/CLAUDE.md" ]; then
-  ln -s "$HOME/.claude/CLAUDE.md" "$HOME/.pi/agent/CLAUDE.md"
-  echo "    claude shim: global CLAUDE.md linked as pi context file"
+if [ -f "$HOME/.claude/CLAUDE.md" ] &&
+	[ ! -e "$HOME/.pi/agent/AGENTS.md" ] && [ ! -e "$HOME/.pi/agent/CLAUDE.md" ]; then
+	ln -s "$HOME/.claude/CLAUDE.md" "$HOME/.pi/agent/CLAUDE.md"
+	echo "    claude shim: global CLAUDE.md linked as pi context file"
 fi
 
 echo
 if [ "${#failed[@]}" -gt 0 ]; then
-  echo "WARNING: ${#failed[@]} package(s) failed to install:"
-  printf '  - %s\n' "${failed[@]}"
-  echo "Check the npm error above (network, registry, or bad pin)."
+	echo "WARNING: ${#failed[@]} package(s) failed to install:"
+	printf '  - %s\n' "${failed[@]}"
+	echo "Check the npm error above (network, registry, or bad pin)."
 fi
-echo "Done. $(( ${#packages[@]} - ${#failed[@]} ))/${#packages[@]} packages installed."
+echo "Done. $((${#packages[@]} - ${#failed[@]}))/${#packages[@]} packages installed."
 echo ""
-echo "Tip: add 'export PI_CACHE_RETENTION=long' to your shell profile to maximize"
-echo "prompt caching efficiency across long sessions. Run 'pi' to start."
+echo "pi-crust $PI_CRUST_VERSION installed. Run 'pi' to start."
+echo "Open a new shell (or source your profile) to pick up the PI_CACHE_RETENTION=long"
+echo "export the installer added; set PI_CRUST_NO_CACHE_RETENTION=1 before re-running to skip it."
