@@ -1,0 +1,9 @@
+# pi-crust shellcheck config.
+# install.sh is intentionally bash (not sh) and uses arrays, [[ ]], and
+# process substitutions; enable those and quiet the structural-include noise
+# from the inline node heredocs.
+enable=all
+external-sources=true
+# SC1090/SC1091: dynamic source/HEREDOC includes (the node <<'NODE' blocks and
+# `source <(sed …)` in tests) — can't be followed statically.
+disable=SC1090,SC1091

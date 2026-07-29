@@ -1,0 +1,31 @@
+pi-crust
+========
+
+Copyright 2026 pi-crust contributors. Licensed under the MIT License (see
+LICENSE).
+
+Third-party derivatives
+------------------------
+
+pi-crust fetches extensions from the `little-coder` project
+(https://github.com/itayinbarr/little-coder) at a pinned git tag during
+`./install.sh` (gated behind `PI_CRUST_LOCAL_HARDENING=1`). Those extensions
+are licensed under the Apache License, Version 2.0, and are fetched + patched
+(tool-name strings sed-rewritten to pi conventions) into the user's
+`~/.pi/agent/extensions/`. They are NOT included in this repository — the
+fetch is performed at install time from upstream `raw.githubusercontent.com`.
+
+  Project:    little-coder
+  Upstream:   https://github.com/itayinbarr/little-coder
+  License:     Apache License 2.0
+  Vendored:    _shared, read-guard, output-parser, quality-monitor,
+               context-watchdog
+  Ref tag:    v1.11.0 (override via `LC_REF=main ./install.sh`)
+
+Per Apache-2.0 §4(c), attribution: this product includes software developed by
+itayinbarr (little-coder). See FUTURE.md §"little-coder" and the corresponding
+block in `install.sh` for the derivative patching applied.
+
+All other bundled software (npm packages installed by this stack) retains the
+license of its respective copyright holders; pi-crust only declares version
+pins and writes configuration — it does not redistribute those packages.

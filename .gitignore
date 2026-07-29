@@ -1,0 +1,15 @@
+# Local scratch / trial artifacts (not shipped)
+.scratch/
+
+# Node / Python caches
+node_modules/
+__pycache__/
+*.pyc
+
+# Local npm verify cache used to dodge the Zed-dir EPERM
+.npm-verify-cache/
+
+# Local pi-crust env file (copy of env.example with real keys) — never commit
+.env
+.env.*
+!env.example
