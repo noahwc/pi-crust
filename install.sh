@@ -152,6 +152,37 @@ mkdir -p "$HOME/.pi/agent/npm"
 # config there would shadow this file.
 rm -f "$HOME/.pi/agent/npm/.npmrc"
 
+# npm 11+ blocks dependency lifecycle scripts by default (secure posture).
+# Re-allow only the audited set — each is a verified no-op or verifier, not a
+# build step pi-crust depends on (audited 2026-08-02):
+#   pi-memory     postinstall is dev-checkout-only git-hook setup; no-op when
+#                 installed under node_modules (deliberately never nags qmd)
+#   protobufjs    postinstall copies long.js into dist (legacy bundling step)
+#   @ast-grep/cli postinstall verifies the platform binary, which already
+#                 ships as an optional dependency
+#   @google/genai preinstall is `echo no-op`
+# Written to the agent package.json before any `pi install`/`npm install` so
+# the whole run is hint-free; a manual `npm deny-scripts` entry is preserved
+# by the per-name merge.
+node - "$HOME/.pi/agent/npm/package.json" <<'NODE'
+const fs = require("node:fs");
+const packageJsonPath = process.argv[2];
+let packageJson = {};
+try { packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf8")); } catch {}
+packageJson.allowScripts ??= {};
+for (const [name, allowed] of Object.entries({
+  "pi-memory": true,
+  "protobufjs": true,
+  "@ast-grep/cli": true,
+  "@google/genai": true,
+})) {
+  if (packageJson.allowScripts[name] === undefined) {
+    packageJson.allowScripts[name] = allowed;
+  }
+}
+fs.writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`);
+NODE
+
 failed=()
 for pkg in "${packages[@]}"; do
 	echo "==> $pkg"
@@ -224,10 +255,10 @@ for scope in "@earendil-works" "@mariozechner"; do
 	done
 done
 
-# Native modules (better-sqlite3 via pi-hermes-memory) must be rebuilt against
-# the same Node ABI that pi actually runs under. pi may be installed under multiple
-# nvm versions; we want the one that owns the most-recently-installed pi package.
-# Strategy: find a node ≥24 (NMV 137) since that's what better-sqlite3 requires.
+# Anchor the LSP-server installs below to the node that owns the most-recently-
+# installed pi package: pi may be installed under multiple nvm versions, and the
+# LSPs must be discoverable via NVM_BIN from that same node. Prefer a node ≥24
+# (NMV 137), which the current pi runtime expects.
 pi_node=""
 for candidate in \
 	"$HOME/.nvm/versions/node/v24.18.0/bin/node" \
@@ -242,13 +273,9 @@ for candidate in \
 	fi
 done
 if [ -z "$pi_node" ]; then
-	echo "WARNING: Could not find Node with NMV≥137 (Node 24+). Using PATH node — sqlite3 caching may fail."
+	echo "WARNING: Could not find Node with NMV≥137 (Node 24+). Using PATH node — LSP servers may land under a different nvm version."
 	pi_node="node"
 fi
-echo "==> rebuilding native modules against $("$pi_node" --version) (NMV $("$pi_node" -e 'process.stdout.write(String(process.versions.modules))'))"
-(cd "$HOME/.pi/agent/npm" && "$pi_node" "$(dirname "$pi_node")/npm" rebuild better-sqlite3 2>/dev/null ||
-	"$pi_node" "$(command -v npm)" rebuild better-sqlite3) ||
-	echo "WARNING: Failed to rebuild better-sqlite3. Caching may fail."
 
 # ── LSP servers (pi-lens) ──────────────────────────────────────────────────
 # pi-lens uses LSP servers (TypeScript/JSON/YAML) at runtime. Install under

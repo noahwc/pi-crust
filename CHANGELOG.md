@@ -5,6 +5,22 @@ constant in `install.sh` and tagged on git. The format is based on Keep a
 Changelog; this project adheres to Semantic Versioning while pre-1.0 (any
 phase may change behavior).
 
+## [Unreleased]
+
+### Changed
+
+- **Dependency install-scripts allowlist.** npm 11+ blocks dependency lifecycle
+  scripts by default; `install.sh` now writes an explicit `allowScripts` map
+  (`pi-memory`, `protobufjs`, `@ast-grep/cli`, `@google/genai` — each audited
+  as a no-op or binary verifier) into `~/.pi/agent/npm/package.json` before any
+  `pi install`/`npm install`, so installs no longer emit the
+  `npm approve-scripts --allow-scripts-pending` advisory. Manual
+  `npm deny-scripts` entries are preserved.
+- **Removed the stale better-sqlite3 native rebuild.** The
+  `npm rebuild better-sqlite3` step was dead code — `better-sqlite3` is not in
+  the dependency tree (pi-memory@0.4.0 replaced pi-hermes-memory and dropped
+  it). The `pi_node` discovery now just anchors the LSP-server installs.
+
 ## [0.3.0] — 2026-08-01
 
 Dev tooling added: the repo now has a minimal `package.json` (dev-only,
