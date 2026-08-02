@@ -16,6 +16,8 @@
 //
 // Toggle at session start only (cache-safe — never moves the prefix mid-session).
 
+/// <reference types="node" />
+
 type ExtensionAPI = {
 	on(
 		event: "session_start",

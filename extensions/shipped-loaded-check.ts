@@ -16,6 +16,8 @@
 // NOT checked here (off by default; advised by local-hardening-toggle.ts).
 // Pure read-only; runs once at session_start.
 
+/// <reference types="node" />
+
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -37,8 +39,6 @@ type EventCtx = {
 const EXPECTED = [
 	"omlx.ts",
 	"tool-manager.ts",
-	"cache-prefix-audit.ts",
-	"cache-metrics.ts",
 	"local-hardening-toggle.ts",
 	"shipped-loaded-check.ts",
 ] as const;

@@ -16,7 +16,7 @@ Driving goals: **Intelligence · Reliability · Caching · Efficiency**.
 | --------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
 | MCP servers                       | pi-mcp-adapter                  | `.mcp.json` / `claude mcp add` / plugin `mcpServers`                                                                        | ✅ native                 |
 | Web search + fetch                | pi-web-access                   | `WebSearch` + `WebFetch` built-in tools                                                                                     | ✅ native                 |
-| Isolated subagents                | @tintinweb/pi-subagents         | `Agent` tool + `.claude/agents/*.md` (Explore, Plan, general-purpose + custom)                                              | ✅ native                 |
+| Isolated subagents                | pi-subagents                    | `Agent` tool + `.claude/agents/*.md` (Explore, Plan, general-purpose + custom)                                              | ✅ native                 |
 | OS-level sandboxing + approvals   | pi-sandbox                      | Sandboxing (`/docs/en/sandboxing`) + permission modes (`default`/`acceptEdits`/`plan`/`dontAsk`/`bypassPermissions`)        | ✅ native                 |
 | Structured questions to user      | @xynogen/pix-ask                | `AskUserQuestion` built-in tool                                                                                             | ✅ native                 |
 | Multi-step todo tracking          | @xaccefy/pi-xtodo               | `TodoWrite` + `/tasks`                                                                                                      | ✅ native                 |
@@ -34,7 +34,7 @@ Driving goals: **Intelligence · Reliability · Caching · Efficiency**.
 | Prompt caching                    | pi-opencode-go-cache + provider | **Automatic** on Anthropic API — no config; forks reuse parent cache                                                        | ✅ native                 |
 | Token usage monitoring            | pi-token-burden                 | `/cost` built-in + statusline token display                                                                                 | ✅ native                 |
 | Deferred / on-demand tool loading | tool-manager (extensions/)      | Scope tools per subagent (`tools:` frontmatter); no main-session lazy loading                                               | ⚠️ pattern                |
-| Side questions                    | pi-btw                          | `/btw` built-in                                                                                                             | ✅ native                 |
+| Side questions                    | @narumitw/pi-btw                | `/btw` built-in                                                                                                             | ✅ native                 |
 | Statusline / TUI polish           | pi-zentui                       | `/statusline` (statusline-setup agent)                                                                                      | ✅ native                 |
 | Metric-driven experiment loops    | pi-autoresearch                 | Skill + `/goal` Stop-hook loops; state in git                                                                               | ⚠️ skill                  |
 | Update notifier / changelog       | pi-package-updater              | `/plugin` marketplace updates + `claude update`                                                                             | ✅ native (marketplace)   |
@@ -51,8 +51,7 @@ Driving goals: **Intelligence · Reliability · Caching · Efficiency**.
 
 Package everything below into one **plugin** and (optionally) a team **marketplace** (`.claude-plugin/marketplace.json`) so a teammate gets the whole setup with `/plugin install`.
 
-```
-crust-plugin/
+```text
 ├── .claude-plugin/plugin.json
 ├── agents/
 │   └── auditor.md              # read-only reviewer: tools: Read, Grep, Glob

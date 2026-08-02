@@ -18,7 +18,7 @@ Driving goals: **Intelligence · Reliability · Caching · Efficiency**.
 | --------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------- |
 | MCP servers                       | pi-mcp-adapter                  | `mcp` block in `opencode.json` (local + remote)                                              | ✅ native                  |
 | Web search + fetch                | pi-web-access                   | Provider web tools / MCP (fetch, Exa, Brave)                                                 | ⚠️ MCP                     |
-| Isolated subagents                | @tintinweb/pi-subagents         | Built-in `general`/`explore`/`scout` + custom agents in `agent/`                             | ✅ native                  |
+| Isolated subagents                | pi-subagents                    | Built-in `general`/`explore`/`scout` + custom agents in `agent/`                             | ✅ native                  |
 | OS-level sandboxing + approvals   | pi-sandbox                      | `permission` block (`allow`/`ask`/`deny`, per-tool + Bash glob) + `external_directory` guard | ✅ native                  |
 | Structured questions to user      | @xynogen/pix-ask                | Plugin custom tool, or agent asks in-band                                                    | ⚠️ plugin                  |
 | Todo tracking                     | @xaccefy/pi-xtodo               | Built-in todo tool                                                                           | ✅ native                  |
@@ -37,7 +37,7 @@ Driving goals: **Intelligence · Reliability · Caching · Efficiency**.
 | Token usage monitoring            | pi-token-burden                 | Token/cost shown in TUI                                                                      | ✅ native                  |
 | Deferred / on-demand tool loading | tool-manager (extensions/)      | Agent-scoped tools (`tools` per agent); no lazy loader                                       | ⚠️ pattern                 |
 | Loop / hallucination guard        | little-coder (vendored)         | **`doom_loop` native** (blocks at N identical tool calls)                                    | ✅ native                  |
-| Side questions                    | pi-btw                          | New session/tab; no pollution-free `/btw` → plugin                                           | ⚠️ workaround              |
+| Side questions                    | @narumitw/pi-btw                | New session/tab; no pollution-free `/btw` → plugin                                           | ⚠️ workaround              |
 | Statusline / TUI polish           | pi-zentui                       | Built-in TUI + themes                                                                        | ✅ native                  |
 | Metric-driven experiment loops    | pi-autoresearch                 | Skill/agent + git-tracked state; plugin to orchestrate                                       | ⚠️ skill/plugin            |
 | Update notifier / changelog       | pi-package-updater              | `opencode upgrade`                                                                           | ✅ native                  |
@@ -118,4 +118,4 @@ Recommended: `mcp-server-fetch` for fetch + one search MCP (Exa or Brave) scoped
 - **Content-addressed checkpoints across sessions** — `/undo` is session-scoped (like Claude Code's `/rewind`), not the durable `~/.pi/chrono` journal pi-chrono provides. Rely on git commits for anything longer-lived.
 - **Semantic session search** — no hermes-style index; write a plugin over the session store if you need it.
 - **Cost/time stop-loss** — no native pi-stop equivalent; a session-event plugin must enforce the budget.
-- **`/btw` side questions** — no first-class "ask without polluting history"; spin a scratch session or a plugin custom tool.
+- **`/btw` side questions** — no first-class "ask without polluting history"; spin a scratch session or a plugin custom tool (pi-crust uses @narumitw/pi-btw).

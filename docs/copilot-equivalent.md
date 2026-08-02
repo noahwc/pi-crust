@@ -20,7 +20,7 @@ Driving goals: **Intelligence · Reliability · Caching · Efficiency**.
 | --------------------------------- | ------------------------------- | ------------------------------------------------------------------------ | ------------------------- |
 | MCP servers                       | pi-mcp-adapter                  | `.vscode/mcp.json` / MCP gallery / user profile                          | ✅ native                 |
 | Web search + fetch                | pi-web-access                   | `#fetch` tool + web search MCP (Exa/Brave/Tavily)                        | ⚠️ MCP                    |
-| Isolated subagents                | @tintinweb/pi-subagents         | Custom agents (`.agent.md`) + subagents (experimental) + handoffs        | ✅ native                 |
+| Isolated subagents                | pi-subagents                    | Custom agents (`.agent.md`) + subagents (experimental) + handoffs        | ✅ native                 |
 | OS-level sandboxing + approvals   | pi-sandbox                      | Per-tool confirmation prompts + MCP `sandboxEnabled` (macOS/Linux)       | ✅ native (MCP sandbox)   |
 | Structured questions to user      | @xynogen/pix-ask                | Agent asks in chat; no structured multi-choice tool                      | ⚠️ partial                |
 | Todo tracking                     | @xaccefy/pi-xtodo               | Built-in todo list in agent mode                                         | ✅ native                 |
@@ -39,7 +39,7 @@ Driving goals: **Intelligence · Reliability · Caching · Efficiency**.
 | Token usage monitoring            | pi-token-burden                 | Usage view in UI; no per-package breakdown                               | ⚠️ partial                |
 | Deferred / on-demand tool loading | tool-manager (extensions/)      | **Native `tool_search` + deferred tools** + Configure Tools toggle       | ✅ native                 |
 | Loop / hallucination guard        | little-coder (vendored)         | Hooks (Preview) `Stop`-style; backend also guards                        | ⚠️ hook (Preview)         |
-| Side questions                    | pi-btw                          | Quick Chat / Inline Chat (⌘I) — separate, discardable                    | ✅ native pattern         |
+| Side questions                    | @narumitw/pi-btw                | Quick Chat / Inline Chat (⌘I) — separate, discardable                    | ✅ native pattern         |
 | Statusline / TUI polish           | pi-zentui                       | The VS Code UI (native)                                                  | ✅ native                 |
 | Metric-driven experiment loops    | pi-autoresearch                 | Prompt file / custom agent + git; no framework                           | ⚠️ prompt-file            |
 | Update notifier / changelog       | pi-package-updater              | Extension + MCP marketplace auto-updates                                 | ✅ native                 |
@@ -55,8 +55,7 @@ Driving goals: **Intelligence · Reliability · Caching · Efficiency**.
 
 Everything is files in your repo (shareable via git) plus MCP servers. There is no `install.sh` equivalent — commit these:
 
-```
-.github/
+```text
 ├── copilot-instructions.md      # always-on memory (≈ CLAUDE.md / hermes)
 ├── instructions/*.instructions.md  # applyTo-scoped rules
 ├── agents/

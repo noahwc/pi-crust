@@ -74,8 +74,9 @@ Anthropic models support it per pi PR #6474. Models without it fall back to a
 tools-array rewrite — but those are the weak/local models the vendored
 little-coder path targets, not pi-crust's cloud-primary target.)
 
-**Decision: keep tool-manager.** Confirmed by live `pi-crust:cache` summaries
-captured during the trial session:
+**Decision: keep tool-manager.** Confirmed by live cache-hit measurements
+captured during the trial session (hit rate + `cacheWrite` were read from the
+now-removed `cache-metrics` statusline):
 
 - after 1 web_search, 4 turns — hit **61.0%** · read 19.3k · **write 0** (1h 0) · base in 12.3k · out 617
 - after a 2nd search, 6 turns — hit **78.8%** · read 52.5k · **write 0** (1h 0) · base in 14.1k · out 1.4k
@@ -84,6 +85,7 @@ captured during the trial session:
 stable cached prefix — the regime where tool-manager churn *would* show up if it
 were a problem. Hit rate climbing 61%→79% as the prefix amortized; base input
 growing turn-over-turn at base rate; no re-write premiums. Architecture finding
+
 - live data agree. No code change to `tool-manager.ts`.
 
 ## Incidental: toy builds (untracked, `.scratch/toys/`)

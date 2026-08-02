@@ -52,6 +52,34 @@ rate**, not prefix size alone (`docs/architecture.md` §"Caching shape").
 **Where.** `benchmarks/` + `docs/architecture.md`.
 **Done when** a cold-start token-budget table lands in `docs/architecture.md`.
 
+### `opencode-go-breakpoint-density` **[CACHE]** — measure before/after with cachemire
+
+**Why.** `pi-opencode-go-cache` stamps the OpenCode Go gateway with up to 5
+breakpoints (2 system, last 2 messages, last tool). A 40-turn session has no
+breakpoint between turn 3 and turn 39: any mid-conversation mutation (tool
+result update, compaction, context edit) invalidates the conversation cache all
+the way back to the system breakpoint. Periodic mid-conversation breakpoints
+(every ~8–16 messages) would bound the damage to a small tail.
+**What.** Vendor a patched copy of the cache-stamper (fetch + checksum, like the
+little-coder block) with an env-tunable `everyN` breakpoint density, then
+measure real cache read/write per turn with pine-of-glass cachemire (`/cache`)
+against the current scheme on a long opencode-go session.
+**Where.** `extensions/` + `install.sh` (vendored cache-stamper replacing the
+package, or a settings-driven override).
+**Done when** a long-session run shows bounded invalidation (a mid-session edit
+no longer re-writes the full conversation) with no hit-rate regression.
+
+### `opencode-go-forked-child-key` **[CACHE]** — low priority
+
+**Why.** Forked-context children (planner/worker/oracle/advisor) start with the
+parent's conversation but stamp their own session `prompt_cache_key`, so their
+first turn pays a full write that the parent's warm cache could have served.
+**What.** Have pi-subagents forward the parent session id to children that fork
+context (env or launch arg) so the child's first-turn prefix can hit the
+parent's cache namespace.
+**Where.** pi-subagents (upstream) or a small extension.
+**Done when** a forked child's first-turn cacheRead > 0 in cachemire.
+
 ### `evidence-ledger` **[LC]** — deferred by choice
 
 **Why / What.** Vendor little-coder's `evidence` + `evidence-compact` +
@@ -82,9 +110,9 @@ README.
 | pi | `0.80.10` installed (minimum `0.80.8` enforced in `install.sh`; FUTURE tracks upstream directly) |
 | pi-tui | resolved dynamically to match pi |
 | Node | `22.19+` (pi-experiences engine floor) |
-| Packages | ~27, exact-pinned in `install.sh` (incl. `pi-web-providers@3.5.1` for async deep research) |
-| Local extensions | 6 (`omlx`, `tool-manager`, `cache-prefix-audit`, `cache-metrics`, `local-hardening-toggle`, `shipped-loaded-check`) — all in `extensions/` + `install.sh` |
-| Web config | `~/.pi/web-search.json` (pi-web-access: provider=all, summaryModel=mimo, auto-summary) + `~/.pi/agent/web-providers.json` (pi-web-providers: research-only) + shared `~/.pi/agent/.env` (keys; seeded from `env.example`) |
+| Packages | 28, exact-pinned in `install.sh` (incl. `pi-web-providers@3.5.1` for async deep research; excludes the dynamically-resolved `pi-tui` peer) |
+| Local extensions | 4 (`omlx`, `tool-manager`, `local-hardening-toggle`, `shipped-loaded-check`) — all in `extensions/` + copied by `install.sh` (cache observability is pine-of-glass cachemire, not a local extension) |
+| Web config | `~/.pi/web-search.json` (pi-web-access: provider=all, summaryModel=deepseek-v4-flash, auto-summary) + `~/.pi/agent/web-providers.json` (pi-web-providers: research-only) + shared `~/.pi/agent/.env` (keys; seeded from `env.example`) |
 | Vendored little-coder | 4, pinned `LC_REF=v1.12.0`, off by default (`PI_CRUST_LOCAL_HARDENING=1`) |
 | Tests | `extensions/tool-manager.test.mjs` + `tests/installer.smoke.test.mjs` (4/4) |
 | CI | `.github/workflows/ci.yml` (shellcheck + node:test) |

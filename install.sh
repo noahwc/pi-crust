@@ -1,23 +1,54 @@
 #!/usr/bin/env bash
 # pi-crust — a curated pi.dev harness stack (Claude Code-like usability, pi modularity)
 set -euo pipefail
-PI_CRUST_VERSION="0.2.0" # bump per release; see CHANGELOG.md
+PI_CRUST_VERSION="0.3.0" # bump per release; see CHANGELOG.md
 
-command -v pi >/dev/null 2>&1 || {
-	echo "pi not found. Install it first: npm install -g --ignore-scripts @earendil-works/pi-coding-agent"
-	exit 1
+# ── helpers ───────────────────────────────────────────────────────────────
+# require_cmd <name> <hint>: fail fast when a required binary is missing.
+require_cmd() {
+	local name="$1" hint="${2:-}"
+	if ! command -v "$name" >/dev/null 2>&1; then
+		echo "missing required command: $name" >&2
+		[ -n "$hint" ] && echo "$hint" >&2
+		exit 1
+	fi
 }
 
-command -v node >/dev/null 2>&1 || {
-	echo "node not found. Install Node.js 20+ first (this script and pi itself need it)."
-	exit 1
+# json_merge <file> <js-body>: read <file> as JSON ({} when absent), run <js-body>
+# with `c` bound to the parsed object, write back 2-space-indented with a trailing
+# newline. Every pi-crust config default uses this idempotent-merge pattern — `??=`
+# keeps a manual tweak on re-run. The read/parse/write boilerplate lives here;
+# call sites state only the merge.
+json_merge() {
+	local file="$1" body="$2"
+	node -e '
+		const fs = require("fs");
+		const p = process.argv[1];
+		let c = {};
+		try { c = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
+		'"$body"'
+		fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
+	' "$file"
 }
 
-command -v rg >/dev/null 2>&1 || {
-	echo "ripgrep (rg) not found. pi's grep tool and pi-sandbox depend on it."
-	echo "Install it first: brew install ripgrep"
-	exit 1
+# shell_export <profile> <key> <value> <comment>: append `export KEY=VALUE` to
+# <profile> unless KEY is already exported there (idempotent re-runs).
+shell_export() {
+	local profile="$1" key="$2" value="$3" comment="$4"
+	if grep -qsE "^[[:space:]]*export[[:space:]]+${key}=" "$profile"; then
+		echo "    ${key}: already exported in $profile — left as-is"
+	else
+		{
+			printf '\n# %s\n' "$comment"
+			printf 'export %s=%s\n' "$key" "$value"
+		} >>"$profile"
+		echo "    ${key}: exported ${key}=${value} in $profile"
+	fi
 }
+
+require_cmd pi "install it first: npm install -g --ignore-scripts @earendil-works/pi-coding-agent"
+require_cmd node "install Node.js 20+ first (this script and pi itself need it)"
+require_cmd rg "install it first: brew install ripgrep (pi's grep tool and pi-sandbox depend on it)"
 
 # pi >= 0.80.8 required: pi-llama-cpp uses readStoredCredential, and several
 # extensions import @earendil-works/pi-ai/compat; older pi builds lack one or
@@ -69,18 +100,18 @@ packages=(
 	"$pi_tui_pin"
 
 	# core (Claude Code parity)
-	pi-mcp-adapter@2.11.0          # MCP server support (41k/wk)
-	pi-web-access@0.15.0           # web search + URL fetch + video/GitHub/PDF (29k/wk); config in ~/.pi/web-search.json (see below)
-	pi-web-providers@3.5.1         # async deep research only (web_research) — mapped below; no web_search/web_contents to avoid clashing with pi-web-access (395/wk)
-	@tintinweb/pi-subagents@0.14.3 # Task-style isolated subagents (27.5k/wk)
-	pi-sandbox@0.6.1               # OS-level sandboxing with interactive prompts (827/wk)
-	@xaccefy/pi-xtodo@0.5.6        # simplified multi-step todo tracking (600/wk)
-	pi-questions@0.3.4             # structured questionnaire UI for ask_user (600/wk)
-	pi-memory@0.4.0                # persistent memory
-	pi-experiences@0.1.49          # human-reviewed habit learning (behavioral layer alongside skills/memory)
-	pi-stop@1.3.0                  # stop-loss tool for long-running/expensive tasks (432/wk)
-	pi-render-cache@1.0.4          # Stop pinning the CPU when streaming (90/wk)
-	pi-loop-police@1.13.0          # Stop model loops (1729/wk)
+	pi-mcp-adapter@2.11.0   # MCP server support (41k/wk)
+	pi-web-access@0.15.0    # web search + URL fetch + video/GitHub/PDF (29k/wk); config in ~/.pi/web-search.json (see below)
+	pi-web-providers@3.5.1  # async deep research only (web_research) — mapped below; no web_search/web_contents to avoid clashing with pi-web-access (395/wk)
+	pi-subagents@0.40.0     # task-style isolated subagents — official pi.dev package, 9 builtin agents (27.5k/wk)
+	pi-sandbox@0.6.1        # OS-level sandboxing with interactive prompts (827/wk)
+	@xaccefy/pi-xtodo@0.5.6 # simplified multi-step todo tracking (600/wk)
+	pi-questions@0.3.4      # structured questionnaire UI for ask_user (600/wk)
+	pi-memory@0.4.0         # persistent memory
+	pi-experiences@0.1.49   # human-reviewed habit learning (behavioral layer alongside skills/memory)
+	pi-stop@1.3.0           # stop-loss tool for long-running/expensive tasks (432/wk)
+	pi-render-cache@1.0.4   # Stop pinning the CPU when streaming (90/wk)
+	pi-loop-police@1.13.0   # Stop model loops (1729/wk)
 
 	# planning & review
 	@narumitw/pi-plan-mode@0.27.0 # Codex-like read-only /plan (1.6k/wk)
@@ -93,9 +124,10 @@ packages=(
 	pi-llama-cpp@0.9.1         # dynamic llama.cpp model discovery and switching (3.2k/wk)
 	pi-opencode-go-cache@0.3.1 # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
 	pi-token-burden@0.6.5      # token usage monitoring (460/mo)
+	pine-of-glass@0.9.1        # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
 
 	# workflow
-	pi-btw@0.4.1             # side questions without polluting history (2.2k/wk)
+	@narumitw/pi-btw@0.43.0  # side questions without polluting history (2.2k/wk)
 	pi-autoresearch@1.6.2    # metric-driven experiment loops (1k/wk)
 	pi-package-updater@0.1.1 # startup update notifier + /updates changelog pager
 
@@ -277,11 +309,7 @@ echo "==> applying config defaults"
 # leaving the session stuck on "Working..." with no visible error. Write a
 # widened sandbox config that covers the paths the agent legitimately needs.
 # Merge with any existing config so user grants survive re-runs.
-node -e '
-  const fs = require("fs");
-  const p = process.argv[1];
-  let c = {};
-  try { c = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
+json_merge "$HOME/.pi/agent/sandbox.json" '
   c.enabled ??= true;
   c.filesystem ??= {};
   // Baseline allowRead — the paths that routinely block agent bash/git work.
@@ -306,8 +334,7 @@ node -e '
   }
   c.filesystem.allowWrite ??= [".", "/tmp", "~/.pi"];
   c.filesystem.denyWrite ??= [".env", ".env.*", "*.pem", "*.key"];
-  fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
-' "$HOME/.pi/agent/sandbox.json"
+'
 echo "    pi-sandbox: widened allowRead (nvm, gitconfig, pi, home dirs) — git unblocked"
 
 # ── Stale file cleanup ──────────────────────────────────────────────────────
@@ -319,6 +346,8 @@ cleanup_paths=(
 	"$HOME/.pi/agent/extensions/rtk.ts"                               # vendored rtk hook (pre-0.9 stack)
 	"$HOME/.pi/agent/extensions/pi-rtk-optimizer"                     # rtk-optimizer runtime config dir
 	"$HOME/.pi/agent/npm/node_modules/pi-rtk-optimizer"               # rtk-optimizer package
+	"$HOME/.pi/agent/npm/node_modules/pi-btw"                         # standalone pi-btw package (replaced by @narumitw/pi-btw)
+	"$HOME/.pi/agent/npm/node_modules/@tintinweb/pi-subagents"        # @tintinweb/pi-subagents fork (replaced by official pi-subagents)
 	"$HOME/.pi/agent/npm/node_modules/@xynogen/pix-ask"               # pi-hypa package
 	"$HOME/.pi/agent/npm/node_modules/@hypabolic/pi-hypa"             # pi-hypa package
 	"$HOME/.pi/agent/npm/node_modules/@gotgenes/pi-permission-system" # permission-system package
@@ -338,16 +367,11 @@ done
 # Pin the official Figma Dev Mode MCP to proxy-only (directTools: false) so
 # both paths never register direct tools simultaneously (~1-2k tokens saved).
 # Reach it on demand via the `mcp` proxy tool when the Figma desktop app runs.
-node -e '
-  const fs = require("fs");
-  const p = process.argv[1];
-  let c = {};
-  try { c = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
+json_merge "$HOME/.pi/agent/mcp.json" '
   c.mcpServers ??= {};
   c.mcpServers.figma ??= { url: "http://127.0.0.1:3845/mcp" };
   c.mcpServers.figma.directTools ??= false;
-  fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
-' "$HOME/.pi/agent/mcp.json"
+'
 echo "    figma (official MCP): proxy-only routing (directTools=false)"
 
 # llama.cpp: pi-llama-cpp discovers models dynamically from the configured
@@ -364,9 +388,84 @@ llama_server_url=$(node -e '
 ' "$HOME/.pi/agent/settings.json")
 echo "    llama.cpp: dynamic discovery configured at $llama_server_url"
 
+# pi-subagents: defaults for subagent delegation, merged idempotently. The
+# official pi.dev package reads the `subagents` block from this same
+# settings.json (getUserAgentSettingsPath). Three defaults, each chosen for
+# token/turn efficiency:
+#   defaultModel: "opencode-go/deepseek-v4-flash" — every builtin/package/user
+#       agent without its own `model:` frontmatter runs on the cheap flash tier
+#       instead of inheriting the (high-thinking) main session model.
+#   defaultThinking: "low" — agents without a `thinking:` frontmatter run at
+#       low thinking; the builtins' own deliberate levels (scout low, reviewer
+#       high, …) are left untouched. Override per-run with
+#       /run <agent>[model=...:high].
+#   defaultExtensions: [opencode-go-cache] — children do NOT inherit
+#       pi-crust's ~25 ambient extensions (that still holds: this one entry
+#       is the ONLY extension a child loads). The exception is
+#       pi-opencode-go-cache: subagent children launch with --no-extensions
+#       (the empty allowlist sets extensions: []), so without this their
+#       opencode-go requests would miss the fine-grained cache_control
+#       breakpoints + 24h retention the main session gets. The extension
+#       registers zero tools and adds zero input tokens (pure
+#       before_provider_request rewriting, try/catch-safe), so loading it in
+#       children costs nothing while keeping multi-turn workers and review
+#       loops cache-warm.
+# Also prunes stale package entries from the packages array (pi install does
+# not uninstall; the npm dirs are removed via cleanup_paths above, this drops
+# their settings.json registrations).
+json_merge "$HOME/.pi/agent/settings.json" '
+  const stalePrefixes = [
+    "npm:@tintinweb/pi-subagents",
+    "npm:pi-btw@", // standalone pi-btw, replaced by @narumitw/pi-btw
+  ];
+  if (Array.isArray(c.packages)) {
+    c.packages = c.packages.filter((entry) => {
+      const src = typeof entry === "string" ? entry : entry?.source;
+      return typeof src !== "string" || !stalePrefixes.some((prefix) => src.startsWith(prefix));
+    });
+  }
+  c.subagents ??= {};
+  c.subagents.defaultModel ??= "opencode-go/deepseek-v4-flash";
+  c.subagents.defaultThinking ??= "low";
+  // Children load ONLY this extension (all others stay ambient-excluded).
+  c.subagents.defaultExtensions ??= [
+    "~/.pi/agent/npm/node_modules/pi-opencode-go-cache/extensions/opencode-go-cache.ts",
+  ];
+'
+echo "    pi-subagents: defaultModel=opencode-go/deepseek-v4-flash · defaultThinking=low · defaultExtensions=[opencode-go-cache only] (children get cache stamping, no other extensions); stale @tintinweb/pi-subagents + pi-btw entries pruned"
+
+# pi-subagents compact tool description: the always-on `subagent` tool schema
+# (tool description + safety guidance) is ~7.7k chars in full mode; compact
+# mode cuts it to ~3.5k — ~4.2k chars saved on every main-session request.
+# This is the package's own extension config path
+# (~/.pi/agent/extensions/subagent/config.json), same file the pi.dev docs
+# reference for toolDescriptionMode.
+mkdir -p "$HOME/.pi/agent/extensions/subagent"
+json_merge "$HOME/.pi/agent/extensions/subagent/config.json" 'c.toolDescriptionMode ??= "compact";'
+echo "    pi-subagents: toolDescriptionMode=compact (7.7k → 3.5k chars of always-on context)"
+
+# pine-of-glass: pure TUI observability (contextimate / traceline / cachemire /
+# meantime) — no model-facing surface. Verified against the package source:
+# zero tools registered (no registerTool anywhere), nothing injected into LLM
+# context (cachemire's own docs: "nothing cachemire renders enters LLM context,
+# session entries, or exports"; the rest are event listeners + TUI renderers +
+# slash commands, which cost nothing unless invoked). So the tuning below is
+# about turn efficiency (TUI noise), not model tokens:
+#
+#   pi-meantime.json: deliberately NOT created — feature-flagged off
+#       (registerMeantime returns before registering any event/command/UI when
+#       enabled is false), so absence = zero runtime surface. Opt in only on
+#       request: echo '{"enabled":true}' > ~/.pi/agent/pi-meantime.json
+#   pi-cachemire.json: turnSummaryMinCalls 1 → 3. The default prints a cache
+#       ledger line after EVERY user turn; 3 shows it only for multi-call turns
+#       (where it's informative), cutting per-turn interruptions. Cache TTL
+#       clock + miss warnings are unchanged.
+json_merge "$HOME/.pi/agent/pi-cachemire.json" 'c.turnSummaryMinCalls ??= 3;'
+echo "    pine-of-glass: zero model-token footprint (no tools, no context injection) · cachemire turnSummaryMinCalls=3 (ledger on multi-call turns only) · meantime left off"
+
 # pi-web-access: configured in ~/.pi/web-search.json (NOT ~/.pi/agent/, per the
-# package's own path resolution). Three defaults that fix search depth +
-# quota-resilience + always-MiMo synthesis, merged idempotently (re-run won't
+# package's own path resolution). Defaults that fix search depth +
+# quota-resilience + cheap synthesis, merged idempotently (re-run won't
 # clobber a manual tweak):
 #   provider:"all"      fans every query across ALL eligible providers at once
 #                       (Exa zero-config MCP is keyless + any keyed providers
@@ -374,32 +473,29 @@ echo "    llama.cpp: dynamic discovery configured at $llama_server_url"
 #                       Tavily quota dies, Exa still returns → no single point
 #                       of failure. This is the depth fix.
 #   summaryModel        the model that synthesizes the merged results into the
-#                       answer the agent sees. Set to opencode-go/mimo-v2.5-pro
-#                       so MiMo always writes the synthesis (search providers
-#                       themselves don't take a pi-side model — they return
-#                       links+snippets, MiMo reads them and writes the answer).
-#   workflow:"auto-summary"  returns MiMo's synthesis directly to the agent.
-#                       The package default "summary-review" opens a curator
-#                       UI and, on timeout in agent-driven use, falls back to a
-#                       *deterministic* summary — which would bypass MiMo.
-#                       auto-summary is what makes "always MiMo" actually true.
-#                       The curator is still available via /websearch or
-#                       /curator on for interactive sessions.
+#                       answer the agent sees. Set to opencode-go/deepseek-v4-flash
+#                       — the same cheap flash tier subagents default to — so
+#                       search synthesis stays on the workhorse model (search
+#                       providers themselves don't take a pi-side model: they
+#                       return links+snippets and summaryModel writes the answer).
+#   workflow:"auto-summary"  returns the summaryModel synthesis directly to the
+#                       agent. The package default "summary-review" opens a
+#                       curator UI and, on timeout in agent-driven use, falls
+#                       back to a *deterministic* summary which would bypass
+#                       summaryModel. auto-summary is what makes "always
+#                       summaryModel" actually true. The curator is still
+#                       available via /websearch or /curator on for interactive
+#                       sessions.
 # API keys are NOT written here (secrets stay in env): TAVILY_API_KEY (and the
 # other provider env vars) retain their existing precedence over this file, so
 # export the ones you have; Exa works keyless with no key. Override any of
 # these by editing ~/.pi/web-search.json directly — install only sets defaults.
-node -e '
-  const fs = require("fs");
-  const p = process.argv[1];
-  let c = {};
-  try { c = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
-  c.provider       ??= "all";
-  c.summaryModel  ??= "opencode-go/mimo-v2.5-pro";
+json_merge "$HOME/.pi/web-search.json" '
+  c.provider      ??= "all";
+  c.summaryModel  ??= "opencode-go/deepseek-v4-flash";
   c.workflow      ??= "auto-summary";
-  fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
-' "$HOME/.pi/web-search.json"
-echo "    pi-web-access: provider=all (multi-provider fan-out, Exa keyless+Tavily via env) · summaryModel=opencode-go/mimo-v2.5-pro · workflow=auto-summary"
+'
+echo "    pi-web-access: provider=all (multi-provider fan-out, Exa keyless+Tavily via env) · summaryModel=opencode-go/deepseek-v4-flash · workflow=auto-summary"
 
 # pi-web-providers: installed ONLY for async deep research. Its web_search and
 # web_contents would clash with pi-web-access (same tool names, different
@@ -412,18 +508,13 @@ echo "    pi-web-access: provider=all (multi-provider fan-out, Exa keyless+Tavil
 # env-file block below). Default `perplexity` uses PERPLEXITY_API_KEY for sonar-
 # deep-research — change `tools.research` to `openai` (o4-mini-deep-research),
 # `exa` (deep-search), `gemini`, `linkup`, or `valyu` to use another backend.
-node -e '
-  const fs = require("fs");
-  const p = process.argv[1];
-  let c = {};
-  try { c = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
+json_merge "$HOME/.pi/agent/web-providers.json" '
   c.tools ??= {};
   c.tools.research ??= "perplexity";
   // Never set search/contents here — that would register clashing tools.
   c.providers ??= {};
   c.providers.perplexity ??= { credentials: { api: "PERPLEXITY_API_KEY" } };
-  fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
-' "$HOME/.pi/agent/web-providers.json"
+'
 echo "    pi-web-providers: web_research → perplexity (PERPLEXITY_API_KEY from ~/.pi/agent/.env); web_search/web_contents unmapped (no clash with pi-web-access)"
 
 # Local models: oMLX (jundot/omlx, OpenAI-compatible MLX server). Dynamic
@@ -433,27 +524,17 @@ echo "    pi-web-providers: web_research → perplexity (PERPLEXITY_API_KEY from
 mkdir -p "$HOME/.pi/agent/extensions"
 cp "$script_dir/extensions/omlx.ts" "$HOME/.pi/agent/extensions/omlx.ts"
 cp "$script_dir/extensions/tool-manager.ts" "$HOME/.pi/agent/extensions/tool-manager.ts"
-# cp "$script_dir/extensions/cache-prefix-audit.ts" "$HOME/.pi/agent/extensions/cache-prefix-audit.ts"
-# cp "$script_dir/extensions/cache-metrics.ts" "$HOME/.pi/agent/extensions/cache-metrics.ts"
 cp "$script_dir/extensions/local-hardening-toggle.ts" "$HOME/.pi/agent/extensions/local-hardening-toggle.ts"
 cp "$script_dir/extensions/shipped-loaded-check.ts" "$HOME/.pi/agent/extensions/shipped-loaded-check.ts"
 echo "    tool-manager: deferred tool loading installed (manages active tools on session start)"
-# echo "    cache-prefix-audit: hashes system prompt + tool array each turn, flags cache-invalidation"
-# echo "    cache-metrics: surfaces cache hit rate in the statusline + session-end summary"
 echo "    local-hardening-toggle: advises on/off for vendored interceptors per active model"
 echo "    shipped-loaded-check: asserts the expected extension set is present at boot"
 # Drop any static omlx provider from models.json (the extension owns it now).
-node -e '
-  const fs = require("fs");
-  const p = process.argv[1];
-  try {
-    const m = JSON.parse(fs.readFileSync(p, "utf8"));
-    if (m.providers?.omlx) {
-      delete m.providers.omlx;
-      fs.writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
-    }
-  } catch {}
-' "$HOME/.pi/agent/models.json"
+json_merge "$HOME/.pi/agent/models.json" '
+  if (c.providers?.omlx) {
+    delete c.providers.omlx;
+  }
+'
 echo "    omlx: dynamic model discovery extension installed"
 
 # The extension is a silent no-op when OMLX_URL is unset — the #1 reason "no
@@ -498,16 +579,9 @@ fi
 # Tradeoff: 1h cache writes cost more than 5m writes, so `long` wins on sessions
 # with think-time gaps and loses on rapid short ones — on by default, removable.
 if [ "${PI_CRUST_NO_CACHE_RETENTION:-0}" != "1" ]; then
-	if grep -qsE '^[[:space:]]*export[[:space:]]+PI_CACHE_RETENTION=' "$omlx_profile"; then
-		echo "    cache: PI_CACHE_RETENTION already exported in $omlx_profile — left as-is"
-	else
-		{
-			printf '\n# pi-crust: long-lived prompt cache retention (env-only in pi-ai). Remove with PI_CRUST_NO_CACHE_RETENTION=1.\n'
-			printf 'export PI_CACHE_RETENTION=long\n'
-		} >>"$omlx_profile"
-		echo "    cache: exported PI_CACHE_RETENTION=long in $omlx_profile (set PI_CRUST_NO_CACHE_RETENTION=1 to skip)"
-		echo "           open a new shell or 'source $omlx_profile' to pick it up"
-	fi
+	shell_export "$omlx_profile" "PI_CACHE_RETENTION" "long" \
+		"pi-crust: long-lived prompt cache retention (env-only in pi-ai). Remove with PI_CRUST_NO_CACHE_RETENTION=1."
+	echo "           open a new shell or 'source $omlx_profile' to pick it up"
 else
 	echo "    cache: PI_CACHE_RETENTION export skipped (PI_CRUST_NO_CACHE_RETENTION=1)"
 fi
@@ -529,8 +603,7 @@ if [ ! -f "$pi_env" ]; then
 	for var in TAVILY_API_KEY BRAVE_API_KEY EXA_API_KEY PERPLEXITY_API_KEY \
 		GEMINI_API_KEY OPENAI_API_KEY PPLX_API_KEY LINKUP_API_KEY \
 		VALYU_API_KEY SERPER_API_KEY PARALLEL_API_KEY FIRECRAWL_API_KEY; do
-		val="$(eval "echo \"
-\$$var\"" 2>/dev/null)"
+		val="${!var:-}" # indirect expansion — value of the env var named by $var
 		if [ -n "$val" ]; then
 			sed -i.bak -E "s|^# ${var}=.*|${var}=${val}|" "$pi_env" 2>/dev/null && rm -f "$pi_env.bak"
 		fi
@@ -643,12 +716,8 @@ if [ "${PI_CRUST_LOCAL_HARDENING:-0}" = "1" ]; then
 	# Mark interceptors active so the runtime toggle (local-hardening-toggle.ts)
 	# can advise the user when they switch to a cloud model. Idempotently added
 	# to the same shell profile the other pi-crust exports use.
-	if grep -qsE '^[[:space:]]*export[[:space:]]+PI_CRUST_LOCAL_HARDENING_ACTIVE=' "$omlx_profile"; then
-		:
-	else
-		printf '\n# pi-crust: marks vendored little-coder interceptors as loaded (consumed by local-hardening-toggle.ts).\n' >>"$omlx_profile"
-		printf 'export PI_CRUST_LOCAL_HARDENING_ACTIVE=1\n' >>"$omlx_profile"
-	fi
+	shell_export "$omlx_profile" "PI_CRUST_LOCAL_HARDENING_ACTIVE" "1" \
+		"pi-crust: marks vendored little-coder interceptors as loaded (consumed by local-hardening-toggle.ts)."
 else
 	lc_removed=0
 	for d in "${lc_dirs[@]}"; do
@@ -692,27 +761,24 @@ fi
 
 # skills: pi uses the same Agent Skills SKILL.md standard; point it at ~/.claude/skills.
 if [ -d "$HOME/.claude/skills" ]; then
-	node -e '
-    const fs = require("fs");
-    const p = process.argv[1];
-    let s = {};
-    try { s = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
-    s.skills ??= [];
-    if (!s.skills.includes("~/.claude/skills")) s.skills.push("~/.claude/skills");
-    fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
-  ' "$HOME/.pi/agent/settings.json"
+	json_merge "$HOME/.pi/agent/settings.json" '
+    c.skills ??= [];
+    if (!c.skills.includes("~/.claude/skills")) c.skills.push("~/.claude/skills");
+  '
 	echo "    claude shim: ~/.claude/skills added to pi skills paths"
 fi
 
-# agents: @tintinweb/pi-subagents reads ~/.pi/agent/agents/**/*.md with the same
-# name/description/tools/model frontmatter as Claude. Note: this extension rejects
-# symlinks at every layer for security, so we copy rather than symlink agent files.
-# Re-running install.sh refreshes the copies.
+# agents: pi-subagents (official) reads ~/.pi/agent/agents/**/*.md (legacy user
+# agent dir) with the same name/description/tools/model frontmatter as Claude.
+# File symlinks are followed (directory symlinks are not), so link each .md
+# individually rather than copying — edits in ~/.claude/agents propagate without
+# re-running install.sh. (The previous @tintinweb fork rejected symlinks and
+# required copies; official pi-subagents accepts links.)
 if [ -d "$HOME/.claude/agents" ]; then
 	mkdir -p "$HOME/.pi/agent/agents/claude"
 	find "$HOME/.claude/agents" -maxdepth 1 -name '*.md' \
-		-exec cp -f {} "$HOME/.pi/agent/agents/claude/" \;
-	echo "    claude shim: ~/.claude/agents/*.md copied into ~/.pi/agent/agents/claude/"
+		-exec ln -sf {} "$HOME/.pi/agent/agents/claude/" \;
+	echo "    claude shim: ~/.claude/agents/*.md linked into ~/.pi/agent/agents/claude/"
 fi
 
 # CLAUDE.md: pi's global context file dir is ~/.pi/agent/ (candidates:

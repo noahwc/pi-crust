@@ -5,6 +5,87 @@ constant in `install.sh` and tagged on git. The format is based on Keep a
 Changelog; this project adheres to Semantic Versioning while pre-1.0 (any
 phase may change behavior).
 
+## [0.3.0] — 2026-08-01
+
+Dev tooling added: the repo now has a minimal `package.json` (dev-only,
+`@types/node` + `typescript` + `markdownlint-cli2`), a `tsconfig.json`, and a
+`.markdownlint.json` so editors/LSP and CI can type-check and lint the
+TypeScript extensions and docs. `npm run check` = typecheck + md lint + tests.
+
+Subagent stack reinstated: back to the **official `pi-subagents`** (pi.dev)
+with **deepseek-v4-flash as the default subagent model**, configured lean for
+tokens and turns. `@tintinweb/pi-subagents` is removed from the stack and
+pruned from existing installs.
+
+### Added
+
+- **`pine-of-glass@0.9.1`** — observability TUI (contextimate, traceline,
+  cachemire, and feature-flagged-off meantime). Verified zero model-token
+  footprint against the package source: no `registerTool` anywhere, nothing
+  injected into LLM context (cachemire's own docs: "nothing cachemire renders
+  enters LLM context, session entries, or exports"). Token/turn tuning
+  applied in install.sh:
+  - `cachemire.turnSummaryMinCalls: 3` (`~/.pi/agent/pi-cachemire.json`) — the
+    default 1 prints a cache ledger line after every user turn; 3 shows it only
+    for multi-call turns, cutting per-turn TUI interruptions.
+  - `meantime` deliberately left off — feature-flagged (`registerMeantime`
+    registers nothing unless `enabled: true`); opt in via
+    `{"enabled":true}` in `~/.pi/agent/pi-meantime.json` on request.
+
+### Changed
+
+- **Package swap: `@tintinweb/pi-subagents@0.14.3` → `pi-subagents@0.40.0`.**
+  The official package ships 9 builtin agents (scout, researcher, planner,
+  worker, reviewer, context-builder, oracle, delegate, advisor) plus chains,
+  parallel fan-out, and a fleet view. Reinstated over the fork for its leaner
+  settings surface, symlink-following agent discovery, and smaller always-on
+  tool schema.
+- **`subagents.defaultModel: "opencode-go/deepseek-v4-flash"`** — every
+  builtin/package/user agent without its own `model:` frontmatter runs on the
+  cheap flash tier instead of inheriting the high-thinking main session model.
+- **`subagents.defaultThinking: "low"`** — agents without a `thinking:`
+  frontmatter (e.g. `delegate`, the `auditor`) run at low thinking; builtins'
+  own deliberate levels (scout low, reviewer/planner/oracle/worker high) are
+  left untouched. Bump per-run with `/run <agent>[model=...:high]`.
+- **`subagents.defaultExtensions: [pi-opencode-go-cache]`** — spawned
+  children do **not** inherit pi-crust's ~25 ambient extensions; the one
+  allowlisted extension is the cache stamper (see "Subagent cache coverage
+  closed" below), so each child is pi core + its frontmatter `tools:` +
+  cache stamping — the single biggest per-spawn token saving with caching
+  intact.
+- **`toolDescriptionMode: "compact"` restored**
+  (`~/.pi/agent/extensions/subagent/config.json`) — always-on `subagent` tool
+  schema cut from ~7.7k to ~3.5k chars.
+- **Claude agents shim: copies → symlinks.** The official package follows file
+  symlinks (the fork rejected them), so `~/.claude/agents/*.md` edits propagate
+  without re-running install.sh.
+- **`pi-btw@0.4.1` → `@narumitw/pi-btw@0.43.0`.** Same author (Dan
+  Bachelder); the scoped package is the actively-maintained successor (narumiruna
+  `pi-extensions` monorepo, alongside `@narumitw/pi-plan-mode` and
+  `@narumitw/pi-goal`), updated the day of this release vs the standalone
+  package stale since June. Cleanup: old `pi-btw` npm dir + settings.json
+  entry pruned on re-run.
+- **Subagent cache coverage closed**: `subagents.defaultExtensions` now
+  allowlists `pi-opencode-go-cache` (the only extension children load).
+  Subagent children launch with `--no-extensions`, so without this their
+  opencode-go requests missed the fine-grained `cache_control` breakpoints
+  - 24h retention the main session gets; multi-turn workers and review loops
+  now stay cache-warm. The extension registers zero tools and adds zero input
+  tokens, so the lean-children goal is preserved.
+- **Removed the custom `cache-prefix-audit` / `cache-metrics` extensions**
+  (`extensions/` + stale live copies deleted). pine-of-glass cachemire covers
+  both — TTL clock, per-turn ledger, and `/cache` forensics that names the
+  culprit on a real miss — with TUI-inline display instead of `notify()`
+  popups that stole focus. No useful behavior lost: the sysprompt/tool-array
+  change flagging was a false-positive factory (deferred `search_tools`
+  loading is cache-preserving on cloud models), and hit-rate totals live in
+  cachemire's ledger + the footer CH marker.
+- **`summaryModel` → `opencode-go/deepseek-v4-flash`** in `~/.pi/web-search.json`
+  — search synthesis now runs on the same cheap flash tier as subagents
+  (was `opencode-go/mimo-v2.5-pro`); `workflow: "auto-summary"` unchanged.
+- **Cleanup:** `@tintinweb/pi-subagents` npm dir removed and its settings.json
+  `packages` entry pruned on re-run.
+
 ## [0.2.0] — 2026-07-28
 
 Trial-session release: the caching pass and the edit-format pass closed by

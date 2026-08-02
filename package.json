@@ -1,0 +1,16 @@
+{
+  "name": "pi-crust",
+  "private": true,
+  "description": "Curated pi.dev harness stack. Dev-only npm project: provides @types/node + typescript so editors/LSP can type-check the TypeScript extensions in extensions/, and markdownlint-cli2 for docs linting. pi loads extension files at runtime with its own transpiler; this package.json is never installed by install.sh and ships nothing.",
+  "scripts": {
+    "test": "node --test 'tests/**/*.test.mjs' 'extensions/**/*.test.mjs'",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint:md": "markdownlint-cli2 \"*.md\" \"docs/**/*.md\"",
+    "check": "npm run typecheck && npm run lint:md && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "26.1.2",
+    "markdownlint-cli2": "0.23.2",
+    "typescript": "7.0.2"
+  }
+}

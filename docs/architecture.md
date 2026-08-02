@@ -34,8 +34,6 @@ needs. It absorbs what was useful from the deleted `plan.md`.
 | --- | --- | --- |
 | `omlx.ts` | `registerProvider` | dynamic oMLX local-model discovery (no-op without `OMLX_URL`) |
 | `tool-manager.ts` | `session_start`, `registerTool` | deferred tool loading via `search_tools` — **kept** (see §"Caching shape": cache-preserving `addedToolNames` path) |
-| `cache-prefix-audit.ts` | `session_start`, `turn_end` | hashes the system prompt + tool array each turn; flags a one-line notice on change (cache invalidation made visible) |
-| `cache-metrics.ts` | `session_start`, `turn_end`, `agent_settled` | accumulates `cacheRead`/`cacheWrite`/`cacheWrite1h`/`input`/`output` from `turn_end` usage; updates the `pi-crust:cache` statusline cell; notifies a summary on `agent_settled` |
 | `local-hardening-toggle.ts` | `session_start`, `model_select` | classifies the active model (local vs cloud heuristic) and advises whether the vendored little-coder interceptors are appropriately on/off for it |
 | `shipped-loaded-check.ts` | `session_start` | boot assertion: probes `~/.pi/agent/extensions/` for the expected local-extension file set, notifies on any missing (the shipped=loaded assertion) |
 
@@ -80,13 +78,16 @@ pointer were dropped).
 | File | What lives here |
 | --- | --- |
 | `~/.pi/agent/npm/package.json` | runtime alignment overrides + direct deps (above) |
-| `~/.pi/agent/settings.json` | disabled heavy tools, skills paths, llama.cpp URL |
+| `~/.pi/agent/settings.json` | disabled heavy tools, skills paths, llama.cpp URL, `subagents` defaults (`defaultModel: opencode-go/deepseek-v4-flash`, `defaultThinking: low`, `defaultExtensions: [pi-opencode-go-cache]` — the only extension children load) |
 | `~/.pi/agent/mcp.json` | Figma official MCP (`directTools: false` → proxy-only) |
 | `~/.pi/agent/sandbox.json` | pi-sandbox widened `allowRead` (`~/.nvm`, `~/.gitconfig`, `~/.pi`, project dirs); `allowWrite` covers `.` / `/tmp` / `~/.pi` |
 | `~/.pi/agent/models.json` | static omlx provider removed (the extension owns it) |
 | `~/.pi/agent/extensions/*.ts` | the local + vendored extensions (#3, #4) |
+| `~/.pi/agent/extensions/subagent/config.json` | pi-subagents extension config — `toolDescriptionMode: "compact"` (always-on `subagent` tool schema 7.7k → 3.5k chars) |
+| `~/.pi/agent/pi-cachemire.json` | pine-of-glass cachemire tuning — `turnSummaryMinCalls: 3` (cache ledger only on multi-call turns) |
+| `~/.pi/agent/pi-meantime.json` | pine-of-glass meantime — deliberately absent (feature-flagged off = zero runtime surface); opt in with `{"enabled":true}` |
 | `~/.pi/agent/agents/pi-crust/auditor.md` | read-only review subagent |
-| `~/.pi/web-search.json` | pi-web-access config (`provider: "all"` fan-out, `summaryModel: opencode-go/mimo-v2.5-pro`, `workflow: "auto-summary"`) — note: under `~/.pi/`, NOT `~/.pi/agent/`, per the package's path resolution |
+| `~/.pi/web-search.json` | pi-web-access config (`provider: "all"` fan-out, `summaryModel: opencode-go/deepseek-v4-flash`, `workflow: "auto-summary"`) — note: under `~/.pi/`, NOT `~/.pi/agent/`, per the package's path resolution |
 | `~/.pi/agent/web-providers.json` | pi-web-providers config — **`tools.research` only** mapped (→ `perplexity`); `search`/`contents` deliberately unmapped so `web_search`/`web_contents` tools don't register and clash with pi-web-access (keeps the cold-start tool array minimal; `web_research` is the only tool pi-web-providers exposes) |
 | `~/.pi/agent/.env` | shared web-key dotenv for both web packages (seeded from tracked `env.example` on first install; `chmod 600`; `denyWrite`-protected by pi-sandbox — written by `install.sh` outside the sandbox, not by pi at runtime) |
 | shell profile (`.zshenv`/…) | `OMLX_URL` + `PI_CACHE_RETENTION=long` exports (`PI_CRUST_NO_CACHE_RETENTION=1` to opt out); `PI_CRUST_LOCAL_HARDENING_ACTIVE=1` when interceptors are fetched; `set -a; . ~/.pi/agent/.env; set +a` so pi's process inherits web keys |
@@ -110,8 +111,8 @@ everything after it. Two architectural consequences:
    `tool_reference`-in-conversation-history mechanism ("adding tools through tool
    search does not break your cache"; the prefix is untouched). `tool-manager.ts`'s
    `search_tools` only *adds* (`setActiveTools([...activeNames, ...matches])`), so
-   it feeds the cache-preserving path. **Confirmed by live data**: `cache-metrics`
-   reported `cacheWrite=0` across 4–6-turn sessions with tools in use (hit rate
+   it feeds the cache-preserving path. **Confirmed by live data** (2026-07
+   trial runs): `cacheWrite=0` across 4–6-turn sessions with tools in use (hit rate
    climbing 61%→79% as the prefix amortized; base input grew turn-over-turn at
    base rate, no re-write premiums). `write=0` is the signature of a stable
    cached prefix — the regime where churn *would* show up if it were a problem.
@@ -123,8 +124,8 @@ everything after it. Two architectural consequences:
    not pi-crust's cloud-primary target.
 2. **Asynchronously-registered tools (late MCP) can change the tool array
    between turn 1 and turn 2**, killing the cache before it pays off.
-   `cache-prefix-audit.ts` exists to make this visible (a one-line notice
-   whenever the prompt or tool array changes).
+   cachemire's fingerprinting names the real culprit (system-prompt edit,
+   tool-list change, compaction, TTL) when a miss happens.
 
 **Key reframe.** The metric that matters is **prefix size × cache miss rate**,
 not prefix size. A large prefix that always cache-hits is cheap (cache read
@@ -152,8 +153,7 @@ edit-format passes:
   `agent_end`/`agent_settled`, which races compaction retry and causes the next
   prompt to crash with "Agent is already processing"), sends follow-up prompts
   with `streamingBehavior:"followUp"`, and records `PromptResult.turns` — each
-  `TurnRecord` carrying that turn's tool calls + usage. This is the same
-  per-turn accounting `cache-metrics` consumes live.
+  `TurnRecord` carrying that turn's tool calls + usage.
 + `benchmarks/measure_edit_format.py` — 3 small edit-heavy exercises; classifies
   retry turns (an `edit` this turn targeting a file that errored last turn) and
   reports `retry_output_share` against the >20% reorder threshold. A `--tools`
@@ -227,12 +227,11 @@ re-derive them:
 
 + **`pi-ai` `Usage` carries** `cacheRead` / `cacheWrite` / `cacheWrite1h` /
   `input` / `output`. The `AssistantMessage` on every `turn_end` carries
-  `usage`. → `cache-metrics.ts` reads it directly.
+  `usage`. → pine-of-glass cachemire consumes it for its per-turn `/cache`
+  ledger, TTL clock, and miss forensics.
 + **`pi-token-burden` does NOT surface cache fields** (it's a `/token-burden`
-  command, not a live statusline hook, and reads no cache fields). That's why
-  `cache-metrics` is a local extension, not a patch to the installed package — a
-  vendored-stack keeps customizations in-repo; patching the package would be
-  overwritten on update.
+  command, not a live statusline hook, and reads no cache fields) — cache
+  observability stays in cachemire, not pi-token-burden.
 + **`ExtensionContext` exposes** `ui.setStatus(key, text)`, `ui.notify()`,
   `getSystemPrompt()`, `model`, `abort()`. **`ExtensionAPI` hooks:**
   `on("turn_end", …)`, `on("agent_settled", …)`, `on("session_start", …)`,
@@ -273,7 +272,7 @@ re-derive them:
 
 ## Pre-install sanity
 
-```
+```bash
 bash -n install.sh                            # parses
 node --test tests/installer.smoke.test.mjs    # 4/4 should pass (bash -n + shellcheck-if-present + extension-existence + version-constant assertion)
 ```

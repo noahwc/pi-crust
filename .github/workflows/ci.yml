@@ -14,7 +14,13 @@ jobs:
         with:
           node-version: "22"
       - name: Run node:test over tests/ + extensions/
-        run: npx --yes node --test tests/ extensions/ || node --test tests/ extensions/
+        run: node --test 'tests/**/*.test.mjs' 'extensions/**/*.test.mjs'
+      - name: Install dev deps (types + lint tools)
+        run: npm ci
+      - name: Type-check extensions (tsc, @types/node)
+        run: npm run typecheck
+      - name: Markdown lint (README + docs)
+        run: npm run lint:md
       - name: shellcheck install.sh + local extensions
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
