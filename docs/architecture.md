@@ -210,7 +210,8 @@ path looks like a Claude Code default pi-sandbox should override).
 `lsp-ops-gap`, `structural-edit` (pi-lens already delivers via `lsp-navigation`,
 `ast-grep-search`, `ast-dump`, `symbol-search` + a `pi-lens-ast-grep` skill),
 `review-verdict` (`auditor.md` + `pi-slopchop` cover it), `model-profiles` /
-`model-role-routing` (oMLX + `pi-llama-cpp` already do dynamic discovery),
+`model-role-routing` (oMLX + pi's native llama.cpp `/llama` already do dynamic
+discovery),
 `code-exec-tool`, `config-inheritance`, `prompt-tuning-artifacts`,
 `little-coder-interop`, `git-workflow`, `add-uninstall`, `cache-mcp-timing`
 (verify-only — pi-ai already renders MCP servers as `tool_reference`).

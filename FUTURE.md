@@ -7,7 +7,7 @@ aren't relitigated. `docs/TRIALS.md` holds the live measurement logs.
 
 Every item here carries **why / what / where / done-when** so it can be picked
 up cold. Source tags: **[LC]** little-coder, **[OMP]** oh-my-pi, **[CACHE]** the
-caching pass.
+caching pass, **[Q]** quality guardrails (SlopCodeBench-derived).
 
 ## Open work
 
@@ -48,9 +48,50 @@ it within tolerance.
 missing is the actual token-footprint measurement + doc.
 **What.** Measure and document the cold-start context footprint the loaded
 extension set imposes. Reframe governing it: optimise **prefix size × cache miss
-rate**, not prefix size alone (`docs/architecture.md` §"Caching shape").
+rate**, not prefix size alone (`docs/architecture.md` §"Caching shape"). Note:
+pi 0.81+ moved model-catalog refresh out of startup init into interactive/RPC
+mode, and 0.82.1 made catalogs revalidate with If-None-Match (304) — re-measure
+against that improved baseline, not pre-0.81 numbers.
 **Where.** `benchmarks/` + `docs/architecture.md`.
 **Done when** a cold-start token-budget table lands in `docs/architecture.md`.
+
+### `quality-backpressure` **[Q]**
+
+**Why.** SlopCodeBench benchmarking (humanlayer, 2026-08) found deterministic
+quality metrics — cyclomatic-complexity max and duplication % above all —
+separate models most sharply as checkpoints accumulate, and flags
+"deterministic code-quality backpressure during the code loop" as an untested
+lever likely to change outcomes: every tested model degraded without it
+(verbosity 65%→80% of lines; duplication up to 16.8%). pi-lens already ships
+the scanners (jscpd dup, knip dead-code, opengrep lint) as on-demand,
+throttled clients — they just aren't fed back after large edits.
+**What.** A small local extension (or pi-lens config preset) that runs jscpd +
+knip after a big edit (file churn above a threshold) and surfaces the
+delta-vs-before to the model as review input. Deliberately NOT a hard gate:
+the benchmark's own rules over-flag (89–98% of lines trip ≥1 rule), so
+findings stay advisory, agent/human-reviewed.
+**Where.** `extensions/` (new local extension, copied by install.sh) or a
+pi-lens config preset; docs on the milestone-review flow.
+**Done when** a real large-edit session surfaces dup/dead-code deltas in the
+review loop without adding gate noise.
+
+### `milestone-adversarial-review` **[Q]**
+
+**Why.** The same run flags an "adversarial review loop with a model judging
+quality" as an untested variation that plausibly changes pass rates; the
+benchmark's strict-pass mechanic (inherited tests must stay green) punishes
+exactly the defects a review gate would catch early, and all three models
+accumulated open defects as checkpoints progressed. pi-slopchop already
+implements model-judged diff review (FIX/DISCUSS annotations) but nothing
+wires it as a required per-milestone step.
+**What.** Document + wire a milestone gate: before declaring a feature/
+checkpoint done, run pi-slopchop over the diff (model-judged) paired with the
+deterministic pass (pi-lens typecheck/lint) — both must be clean; verdicts
+recorded in the session. Cheap because it reuses the already-default cheap
+subagent model.
+**Where.** README/architecture doc (process), optionally a skill.
+**Done when** the milestone-gate flow is documented and exercised on a real
+multi-checkpoint session.
 
 ### `opencode-go-breakpoint-density` **[CACHE]** — measure before/after with cachemire
 
@@ -107,10 +148,10 @@ README.
 
 | | |
 | --- | --- |
-| pi | `0.80.10` installed (minimum `0.80.8` enforced in `install.sh`; FUTURE tracks upstream directly) |
+| pi | `0.83.0` target — `install.sh` enforces >= 0.83.0 (upgrade the global binary with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent@0.83.0`; FUTURE tracks upstream directly) |
 | pi-tui | resolved dynamically to match pi |
 | Node | `22.19+` (pi-experiences engine floor) |
-| Packages | 28, exact-pinned in `install.sh` (incl. `pi-web-providers@3.5.1` for async deep research; excludes the dynamically-resolved `pi-tui` peer) |
+| Packages | 27, exact-pinned in `install.sh` (incl. `pi-web-providers@3.5.1` for async deep research; excludes the dynamically-resolved `pi-tui` peer; llama.cpp via pi 0.81+ native `/llama`, not a package) |
 | Local extensions | 4 (`omlx`, `tool-manager`, `local-hardening-toggle`, `shipped-loaded-check`) — all in `extensions/` + copied by `install.sh` (cache observability is pine-of-glass cachemire, not a local extension) |
 | Web config | `~/.pi/web-search.json` (pi-web-access: provider=all, summaryModel=deepseek-v4-flash, auto-summary) + `~/.pi/agent/web-providers.json` (pi-web-providers: research-only) + shared `~/.pi/agent/.env` (keys; seeded from `env.example`) |
 | Vendored little-coder | 4, pinned `LC_REF=v1.12.0`, off by default (`PI_CRUST_LOCAL_HARDENING=1`) |

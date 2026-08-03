@@ -50,11 +50,11 @@ require_cmd pi "install it first: npm install -g --ignore-scripts @earendil-work
 require_cmd node "install Node.js 20+ first (this script and pi itself need it)"
 require_cmd rg "install it first: brew install ripgrep (pi's grep tool and pi-sandbox depend on it)"
 
-# pi >= 0.80.8 required: pi-llama-cpp uses readStoredCredential, and several
-# extensions import @earendil-works/pi-ai/compat; older pi builds lack one or
-# both exports.
+# pi >= 0.83.0 required: the stack is verified against pi 0.83 (TypeBox 1.3.7
+# runtime; native llama.cpp /llama router support landed in 0.81, which the
+# LLAMA_BASE_URL export below relies on). Older pi lacks those exports.
 pi_version=$(pi --version)
-min_pi_version="0.80.8"
+min_pi_version="0.83.0"
 if ! node -e '
 const parse = (version) =>
   version.split(".", 3).map((part) => Number.parseInt(part, 10) || 0);
@@ -100,34 +100,33 @@ packages=(
 	"$pi_tui_pin"
 
 	# core (Claude Code parity)
-	pi-mcp-adapter@2.11.0   # MCP server support (41k/wk)
-	pi-web-access@0.15.0    # web search + URL fetch + video/GitHub/PDF (29k/wk); config in ~/.pi/web-search.json (see below)
+	pi-mcp-adapter@2.18.0   # MCP server support (41k/wk)
+	pi-web-access@0.18.0    # web search + URL fetch + video/GitHub/PDF (29k/wk); config in ~/.pi/web-search.json (see below)
 	pi-web-providers@3.5.1  # async deep research only (web_research) — mapped below; no web_search/web_contents to avoid clashing with pi-web-access (395/wk)
 	pi-subagents@0.40.0     # task-style isolated subagents — official pi.dev package, 9 builtin agents (27.5k/wk)
-	pi-sandbox@0.6.1        # OS-level sandboxing with interactive prompts (827/wk)
-	@xaccefy/pi-xtodo@0.5.6 # simplified multi-step todo tracking (600/wk)
+	pi-sandbox@0.6.2        # OS-level sandboxing with interactive prompts (827/wk)
+	@xaccefy/pi-xtodo@0.7.6 # simplified multi-step todo tracking (600/wk)
 	pi-questions@0.3.4      # structured questionnaire UI for ask_user (600/wk)
 	pi-memory@0.4.0         # persistent memory
 	pi-experiences@0.1.49   # human-reviewed habit learning (behavioral layer alongside skills/memory)
 	pi-stop@1.3.0           # stop-loss tool for long-running/expensive tasks (432/wk)
-	pi-render-cache@1.0.4   # Stop pinning the CPU when streaming (90/wk)
-	pi-loop-police@1.13.0   # Stop model loops (1729/wk)
+	pi-render-cache@1.1.0   # Stop pinning the CPU when streaming (90/wk)
+	pi-loop-police@1.14.0   # Stop model loops (1729/wk)
 
 	# planning & review
-	@narumitw/pi-plan-mode@0.27.0 # Codex-like read-only /plan (1.6k/wk)
-	@narumitw/pi-goal@0.27.2      # /goal mode with goal_complete/goal_blocked tools (1.2k/wk)
+	@narumitw/pi-plan-mode@0.46.0 # Codex-like read-only /plan (1.6k/wk)
+	@narumitw/pi-goal@0.46.0      # /goal mode with goal_complete/goal_blocked tools (1.2k/wk)
 	pi-slopchop@0.10.1            # diff review with FIX/DISCUSS annotations (721/wk)
 
 	# reliability & efficiency
-	pi-lens@3.8.71             # LSP/linter/type-check feedback loop (8.5k/wk)
+	pi-lens@3.8.74             # LSP/linter/type-check feedback loop (8.5k/wk)
 	@ff-labs/pi-fff@0.10.1     # fuzzy file/content search (5.1k/wk)
-	pi-llama-cpp@0.9.1         # dynamic llama.cpp model discovery and switching (3.2k/wk)
 	pi-opencode-go-cache@0.3.1 # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
 	pi-token-burden@0.6.5      # token usage monitoring (460/mo)
 	pine-of-glass@0.9.1        # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
 
 	# workflow
-	@narumitw/pi-btw@0.43.0  # side questions without polluting history (2.2k/wk)
+	@narumitw/pi-btw@0.46.0  # side questions without polluting history (2.2k/wk)
 	pi-autoresearch@1.6.2    # metric-driven experiment loops (1k/wk)
 	pi-package-updater@0.1.1 # startup update notifier + /updates changelog pager
 
@@ -137,7 +136,7 @@ packages=(
 	@pi-stef/figma@0.3.4           # Figma REST tools, compact design context (466/wk)
 
 	# ui
-	pi-zentui@0.12.0 # Starship-style statusline + TUI polish (1.5k/wk)
+	pi-zentui@0.16.0 # Starship-style statusline + TUI polish (1.5k/wk)
 )
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -380,6 +379,7 @@ cleanup_paths=(
 	"$HOME/.pi/agent/npm/node_modules/@gotgenes/pi-permission-system" # permission-system package
 	"$HOME/.pi/agent/npm/node_modules/@isr4el-silv4/loop-guard"       # loop-guard package
 	"$HOME/.pi/agent/npm/node_modules/pi-shazam"                      # pi-shazam package (replaced by pi-lens)
+	"$HOME/.pi/agent/npm/node_modules/pi-llama-cpp"                   # pi-llama-cpp (superseded by pi 0.81+ native /llama router support)
 	"$HOME/.pi/agent/npm/node_modules/pi-hermes-memory"               # pi-hermes-memory package (replaced by pi-memory)
 	"$HOME/.pi/agent/npm/node_modules/pi-chrono"                      # pi-chrono package
 )
@@ -400,20 +400,6 @@ json_merge "$HOME/.pi/agent/mcp.json" '
   c.mcpServers.figma.directTools ??= false;
 '
 echo "    figma (official MCP): proxy-only routing (directTools=false)"
-
-# llama.cpp: pi-llama-cpp discovers models dynamically from the configured
-# server on every pi boot. Keep an existing user/project override; otherwise
-# use pi-crust's expected local port instead of the package's 8080 default.
-llama_server_url=$(node -e '
-  const fs = require("fs");
-  const p = process.argv[1];
-  let s = {};
-  try { s = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
-  s.llamaServerUrl ??= "http://127.0.0.1:8010";
-  fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
-  process.stdout.write(String(s.llamaServerUrl));
-' "$HOME/.pi/agent/settings.json")
-echo "    llama.cpp: dynamic discovery configured at $llama_server_url"
 
 # pi-subagents: defaults for subagent delegation, merged idempotently. The
 # official pi.dev package reads the `subagents` block from this same
@@ -444,6 +430,7 @@ json_merge "$HOME/.pi/agent/settings.json" '
   const stalePrefixes = [
     "npm:@tintinweb/pi-subagents",
     "npm:pi-btw@", // standalone pi-btw, replaced by @narumitw/pi-btw
+    "npm:pi-llama-cpp", // superseded by pi 0.81+ native /llama (router mode)
   ];
   if (Array.isArray(c.packages)) {
     c.packages = c.packages.filter((entry) => {
@@ -451,6 +438,7 @@ json_merge "$HOME/.pi/agent/settings.json" '
       return typeof src !== "string" || !stalePrefixes.some((prefix) => src.startsWith(prefix));
     });
   }
+  delete c.llamaServerUrl; // pi-llama-cpp key; native support reads LLAMA_BASE_URL
   c.subagents ??= {};
   c.subagents.defaultModel ??= "opencode-go/deepseek-v4-flash";
   c.subagents.defaultThinking ??= "low";
@@ -596,6 +584,16 @@ if [ -n "${OMLX_URL:-}" ] || [ "$omlx_reachable" = "1" ]; then
 else
 	echo "    omlx: no server on $omlx_url — add 'export OMLX_URL=<url>' to $omlx_profile to enable"
 fi
+
+# llama.cpp: pi 0.81+ ships native router-mode support (/login llama.cpp +
+# /llama load/unload/HF download). It reads LLAMA_BASE_URL (env) or the /login
+# credential — NOT settings.json#llamaServerUrl (that was pi-llama-cpp's key,
+# removed 2026-08-03). Persist the export idempotently, like OMLX_URL, so
+# discovery just works on pi-crust's expected local port 8010.
+llama_base_url="${LLAMA_BASE_URL:-http://127.0.0.1:8010}"
+shell_export "$omlx_profile" "LLAMA_BASE_URL" "$llama_base_url" \
+	"pi-crust: llama.cpp router URL for pi's native /llama support (router mode)"
+echo "           open a new shell or 'source $omlx_profile' to pick it up"
 
 # ── PI_CACHE_RETENTION persistence ─────────────────────────────────────────────
 # pi-ai reads PI_CACHE_RETENTION (env-only; no config key). "long" yields

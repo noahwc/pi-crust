@@ -16,10 +16,25 @@ phase may change behavior).
   `pi install`/`npm install`, so installs no longer emit the
   `npm approve-scripts --allow-scripts-pending` advisory. Manual
   `npm deny-scripts` entries are preserved.
+- **Raised the pi floor to 0.83.0 and bumped 11 pinned packages** — the stack is
+  now verified against pi 0.83 (TypeBox 1.3.7 runtime; native llama.cpp `/llama`
+  router support since 0.81). `install.sh` enforces >= 0.83.0. Bumped pins:
+  `pi-mcp-adapter` 2.11.0→2.18.0, `pi-web-access` 0.15.0→0.18.0,
+  `pi-sandbox` 0.6.1→0.6.2, `@xaccefy/pi-xtodo` 0.5.6→0.7.6,
+  `pi-render-cache` 1.0.4→1.1.0, `pi-loop-police` 1.13.0→1.14.0,
+  `@narumitw/pi-plan-mode` 0.27.0→0.46.0, `@narumitw/pi-goal` 0.27.2→0.46.0,
+  `@narumitw/pi-btw` 0.43.0→0.46.0, `pi-lens` 3.8.71→3.8.74,
+  `pi-zentui` 0.12.0→0.16.0.
 - **Removed the stale better-sqlite3 native rebuild.** The
   `npm rebuild better-sqlite3` step was dead code — `better-sqlite3` is not in
   the dependency tree (pi-memory@0.4.0 replaced pi-hermes-memory and dropped
   it). The `pi_node` discovery now just anchors the LSP-server installs.
+- **Removed `pi-llama-cpp`** — superseded by pi 0.81+'s native llama.cpp
+  support (`/login llama.cpp` + `/llama`; router mode, which the pi-crust
+  llama.cpp machine runs). The installer now exports
+  `LLAMA_BASE_URL=http://127.0.0.1:8010` (native env key) instead of writing
+  the package's `llamaServerUrl` settings key; the stale `llamaServerUrl`
+  key, settings.json registration, and npm dir are pruned. `omlx` unchanged.
 
 ## [0.3.0] — 2026-08-01
 
