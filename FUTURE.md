@@ -158,7 +158,7 @@ README.
 | Tests | `extensions/tool-manager.test.mjs` + `tests/installer.smoke.test.mjs` (4/4) |
 | CI | `.github/workflows/ci.yml` (shellcheck + node:test) |
 | LICENSE | MIT; NOTICE credits itayinbarr/little-coder (Apache-2.0 derivative) |
-| Versions | `PI_CRUST_VERSION="0.2.0"` in `install.sh`; see `CHANGELOG.md` |
+| Versions | `PI_CRUST_VERSION="0.4.0"` in `install.sh`; see `CHANGELOG.md` |
 
 ## Explicit non-goals
 

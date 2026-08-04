@@ -5,7 +5,7 @@ constant in `install.sh` and tagged on git. The format is based on Keep a
 Changelog; this project adheres to Semantic Versioning while pre-1.0 (any
 phase may change behavior).
 
-## [Unreleased]
+## [0.4.0] — 2026-08-03
 
 ### Added
 
@@ -13,6 +13,7 @@ phase may change behavior).
 
 ### Changed
 
+- **Public-release preparation.** Benchmark run artifacts (`benchmarks/logs/`, old `benchmarks/results/` runs, a generated HTML dashboard) were removed from the tree and from git history; machine-specific paths were scrubbed from retained docs; LICENSE/NOTICE now name the sole author; the repo `package.json` declares `license`/`repository`/`homepage`. Commit history and messages are otherwise unchanged.
 - **Dependency install-scripts allowlist.** npm 11+ blocks dependency lifecycle
   scripts by default; `install.sh` now writes an explicit `allowScripts` map
   (`pi-memory`, `protobufjs`, `@ast-grep/cli`, `@google/genai` — each audited

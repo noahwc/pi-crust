@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pi-crust — a curated pi.dev harness stack (Claude Code-like usability, pi modularity)
 set -euo pipefail
-PI_CRUST_VERSION="0.3.0" # bump per release; see CHANGELOG.md
+PI_CRUST_VERSION="0.4.0" # bump per release; see CHANGELOG.md
 
 # ── helpers ───────────────────────────────────────────────────────────────
 # require_cmd <name> <hint>: fail fast when a required binary is missing.

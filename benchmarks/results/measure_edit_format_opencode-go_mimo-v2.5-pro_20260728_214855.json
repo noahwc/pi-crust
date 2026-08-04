@@ -1,0 +1,49 @@
+{
+  "model": "opencode-go/mimo-v2.5-pro",
+  "started_at": "2026-07-28T21:48:55.402640",
+  "exercises": [
+    {
+      "exercise_id": "calc-add",
+      "passed": true,
+      "edit_calls": 1,
+      "edit_errors": 0,
+      "edit_error_turns": 0,
+      "retry_turns": 0,
+      "output_tokens_total": 269,
+      "output_tokens_in_retries": 0,
+      "turns": 5
+    },
+    {
+      "exercise_id": "imports-dedup",
+      "passed": true,
+      "edit_calls": 1,
+      "edit_errors": 0,
+      "edit_error_turns": 0,
+      "retry_turns": 0,
+      "output_tokens_total": 304,
+      "output_tokens_in_retries": 0,
+      "turns": 5
+    },
+    {
+      "exercise_id": "fn-rename",
+      "passed": true,
+      "edit_calls": 1,
+      "edit_errors": 0,
+      "edit_error_turns": 0,
+      "retry_turns": 0,
+      "output_tokens_total": 316,
+      "output_tokens_in_retries": 0,
+      "turns": 5
+    }
+  ],
+  "edit_calls": 3,
+  "edit_errors": 0,
+  "edit_error_rate": 0.0,
+  "retry_turns": 0,
+  "turns": 15,
+  "output_tokens_total": 889,
+  "output_tokens_in_retries": 0,
+  "retry_output_share": 0.0,
+  "pass_rate": 1.0,
+  "verdict": "Edit format clears (0.0% of output tokens on retries, \u226420% threshold)."
+}

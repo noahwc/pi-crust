@@ -70,8 +70,8 @@ holds no active guard today — the `min-release-age` supply-chain guard was
 removed (2026-07-29) after it blocked a freshly-published valid pin; exact
 version pinning in `install.sh` is the supply-chain control. The pointer stays
 so any future `.npmrc` key applies without an installer change (the ambient
-global config on this machine is stricter and would silently differ if the
-pointer were dropped).
+global config may be stricter and would silently differ if the pointer were
+dropped).
 
 ## Config surfaces the installer writes
 
@@ -254,7 +254,7 @@ re-derive them:
   pointed at `$script_dir/.npmrc` so a re-added guard (e.g. `min-release-age=1`)
   applies to every `pi install` without an installer change. Repo npm operations
   must keep passing that pointer.
-+ **To verify a pin resolves without installing on this machine**, run
++ **To verify a pin resolves without installing**, run
   `npm_config_cache="$(pwd)/.npm-verify-cache" npm view <spec> version` then
   `rm -rf .npm-verify-cache` — the ambient npm cache dir points into Zed's dir
   (EPERM).

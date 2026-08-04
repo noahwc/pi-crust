@@ -87,20 +87,3 @@ were a problem. Hit rate climbing 61%→79% as the prefix amortized; base input
 growing turn-over-turn at base rate; no re-write premiums. Architecture finding
 
 - live data agree. No code change to `tool-manager.ts`.
-
-## Incidental: toy builds (untracked, `.scratch/toys/`)
-
-Two small programs built mid-session as live edits — both passed their tests
-and surfaced a real sandbox EPERM (`~/.pi-crust-toys` writes blocked), which
-shaped the store-path decisions:
-
-- **todo CLI** (`todo.mjs` + `todo.test.mjs`) — JSON-persisted todo list,
-  priority-sorted; 8/8 tests pass; add/list/done/clear/reset verified; store
-  relocated next to the file (sandbox-writable).
-- **snake** (`snake.py` + `snake.test.py`) — curses snake with `--wrap`/`--speed`;
-  pure `step()` extracted for headless unit tests; 5/5 tests pass (wall hit,
-  wrap, self-collision, tail-follow, food-growth) via a tiny importlib runner;
-  `py_compile` OK; curses loop not driven headless (no TTY) but logic covered.
-
-These live in `.scratch/` (gitignored); kept only as the session's live-edit
-evidence, not as shipped artifacts.

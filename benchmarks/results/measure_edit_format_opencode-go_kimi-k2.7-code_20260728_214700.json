@@ -1,0 +1,49 @@
+{
+  "model": "opencode-go/kimi-k2.7-code",
+  "started_at": "2026-07-28T21:47:00.871362",
+  "exercises": [
+    {
+      "exercise_id": "calc-add",
+      "passed": false,
+      "edit_calls": 0,
+      "edit_errors": 0,
+      "edit_error_turns": 0,
+      "retry_turns": 0,
+      "output_tokens_total": 0,
+      "output_tokens_in_retries": 0,
+      "turns": 0
+    },
+    {
+      "exercise_id": "imports-dedup",
+      "passed": false,
+      "edit_calls": 0,
+      "edit_errors": 0,
+      "edit_error_turns": 0,
+      "retry_turns": 0,
+      "output_tokens_total": 148,
+      "output_tokens_in_retries": 0,
+      "turns": 1
+    },
+    {
+      "exercise_id": "fn-rename",
+      "passed": false,
+      "edit_calls": 0,
+      "edit_errors": 0,
+      "edit_error_turns": 0,
+      "retry_turns": 0,
+      "output_tokens_total": 0,
+      "output_tokens_in_retries": 0,
+      "turns": 0
+    }
+  ],
+  "edit_calls": 0,
+  "edit_errors": 0,
+  "edit_error_rate": 0.0,
+  "retry_turns": 0,
+  "turns": 1,
+  "output_tokens_total": 148,
+  "output_tokens_in_retries": 0,
+  "retry_output_share": 0.0,
+  "pass_rate": 0.0,
+  "verdict": "No edit calls observed \u2014 model used other tools; run not informative."
+}
