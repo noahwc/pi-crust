@@ -75,7 +75,7 @@ Session-continuity guidance (workflow, not code):
 
 See `docs/architecture.md` §"Caching shape" for the verified dist behavior and the `cache-tool-churn` closure (deferred loading keeps the cache warm; `docs/TRIALS.md` has the live numbers).
 
-## The stack (28 packages)
+## The stack (29 packages)
 
 ### Core — Claude Code parity
 
@@ -118,6 +118,7 @@ See `docs/architecture.md` §"Caching shape" for the verified dist behavior and 
 | Package            | dl/wk | Why                                                                                                                         |
 | ------------------ | ----- | --------------------------------------------------------------------------------------------------------------------------- |
 | @narumitw/pi-btw    | 2.2k  | Side questions without polluting session history — actively-maintained successor to standalone pi-btw (same author)                                                                                                       |
+| @firstpick/pi-extension-cd | 413/mo | `/cd` session-cwd switcher — ranked dir suggestions (aliases, history, parent/home, children), persistent history, aliases; slash-commands only, zero tools/tokens |
 | pi-zentui          | 1.5k  | Starship-style statusline + TUI polish; chosen over pi-powerbar (396), @narumitw/pi-statusline (1k), @zigai/pi-footer (494) |
 | pi-autoresearch    | 1k    | Metric-driven experiment loops (run → measure → keep/discard); state lives in git, not context                              |
 | pi-package-updater | —     | Startup update notifier + `/updates` changelog pager — shows outdated pins and lets you read release notes inline           |

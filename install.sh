@@ -126,9 +126,10 @@ packages=(
 	pine-of-glass@0.9.1        # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
 
 	# workflow
-	@narumitw/pi-btw@0.46.0  # side questions without polluting history (2.2k/wk)
-	pi-autoresearch@1.6.2    # metric-driven experiment loops (1k/wk)
-	pi-package-updater@0.1.1 # startup update notifier + /updates changelog pager
+	@narumitw/pi-btw@0.46.0          # side questions without polluting history (2.2k/wk)
+	pi-autoresearch@1.6.2            # metric-driven experiment loops (1k/wk)
+	pi-package-updater@0.1.1         # startup update notifier + /updates changelog pager
+	@firstpick/pi-extension-cd@0.1.2 # /cd session-cwd switcher — ranked dir suggestions, persistent history, aliases (413/mo); slash-commands only, zero tools/tokens
 
 	# frontend & design (Figma Config 2026 additions)
 	pi-agent-browser-native@0.2.72 # agent-browser as native tool for UI verification (2.1k/wk)

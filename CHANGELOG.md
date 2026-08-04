@@ -7,6 +7,10 @@ phase may change behavior).
 
 ## [Unreleased]
 
+### Added
+
+- **`@firstpick/pi-extension-cd@0.1.2`** — `/cd` session-cwd switcher: ranked directory suggestions (aliases, history, parent/home, child dirs), persistent history + aliases stored atomically in `~/.pi/agent/state/cd-history.json`, and conversation-preserving forks into the target cwd via `SessionManager`. Source-reviewed (MIT, 26 KB): registers only the `/cd` and `/cd-refresh` slash commands — zero tools, zero model-token footprint, no network, no shell exec. No install.sh config block needed (store path overridable via `PI_CD_HISTORY_STORE_PATH`).
+
 ### Changed
 
 - **Dependency install-scripts allowlist.** npm 11+ blocks dependency lifecycle
