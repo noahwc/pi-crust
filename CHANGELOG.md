@@ -5,6 +5,95 @@ constant in `install.sh` and tagged on git. The format is based on Keep a
 Changelog; this project adheres to Semantic Versioning while pre-1.0 (any
 phase may change behavior).
 
+## [0.5.0] — 2026-08-25
+
+### Added
+
+- **Vendored `opencode-go-cache` local extension** (`extensions/opencode-go-cache.ts`)
+  — a fork of `pi-opencode-go-cache@0.3.1` (MIT, nnocte) that fixes the
+  breakpoint-density gap (FUTURE.md `opencode-go-breakpoint-density`).
+  Upstream stamps only 5 breakpoints (2 system + last 2 conversation messages +
+  last tool) and re-strips/re-stamps the "last 2" every turn, so they *move* and
+  never form a stable cached conversation prefix — the whole conversation is
+  re-read at full price every turn, and any mid-session mutation invalidates
+  back to the system breakpoint. The fork adds **fixed mid-conversation
+  breakpoints every N user/assistant messages** plus the last message
+  (`PI_OPENCODE_GO_CACHE_EVERY_N`, default 12; 0 reverts to upstream's last-2),
+  capped at `PI_OPENCODE_GO_CACHE_MAX_CONV_BP` (default 5; oldest dropped). Fixed
+  breakpoints re-land at the same messages each turn, so the prefix up to the
+  most recent one cache-hits across turns — bounding re-read to the last ≤N
+  messages. All other upstream behavior is preserved (per-session
+  `prompt_cache_key`, 24h retention, GLM/Zhipu skip, footer status, try/catch).
+  Measurement of the delta with pine-of-glass `/cache` remains (FUTURE.md).
+  Installed by `install.sh` into `~/.pi/agent/extensions/` and added to the
+  `shipped-loaded-check` EXPECTED set.
+
+### Changed
+
+- **Replaced the `pi-opencode-go-cache` npm pin with the vendored local fork.**
+  Removed `pi-opencode-go-cache@0.3.1` from the packages array; re-runs prune the
+  npm dir (`cleanup_paths`) and the stale `packages` entry in `settings.json`,
+  and migrate `subagents.defaultExtensions` from the npm node_modules path to
+  `~/.pi/agent/extensions/opencode-go-cache.ts`. The extension now loads as a
+  local extension (pi auto-loads `~/.pi/agent/extensions/*.ts`) for the main
+  session and via `defaultExtensions` for subagents.
+
+- **Replaced `pi-questions` with `@juicesharp/rpiv-ask-user-question@2.7.1`.**
+  `pi-questions@0.3.4` was stale (no publish since 2026-05-04, 114 days; 20
+  dl/wk — below the stack's own 250 dl/wk selection bar) and its repo is
+  near-inactive. The replacement is an exact feature match (structured
+  questionnaire for `ask_user` with typed options instead of free-form replies),
+  actively maintained (updated 2026-08-24), and at **43.6k dl/wk** — a ~2000×
+  download jump. Re-runs prune the `pi-questions` npm dir (`cleanup_paths`) and
+  its stale `packages` entry in `settings.json`. No install.sh config block
+  existed for `pi-questions`, so the swap is pin + prune only.
+
+- **Raised the pi floor to 0.84.3 and bumped 20 pinned packages** to their
+  latest npm release (pi itself is already at 0.84.3, the current latest).
+  Bumped pins:
+  `pi-mcp-adapter` 2.18.0→2.27.0, `pi-web-access` 0.18.0→0.25.0,
+  `pi-subagents` 0.40.0→0.56.0, `pi-sandbox` 0.6.2→0.6.5,
+  `@xaccefy/pi-xtodo` 0.7.6→0.9.4, `pi-memory` 0.4.0→0.4.2,
+  `pi-experiences` 0.1.49→0.1.63, `pi-render-cache` 1.1.0→1.2.0,
+  `pi-loop-police` 1.14.0→1.14.1, `@narumitw/pi-plan-mode` 0.46.0→0.55.0,
+  `@narumitw/pi-goal` 0.46.0→0.54.0, `pi-lens` 3.8.74→4.1.2,
+  `@ff-labs/pi-fff` 0.10.1→0.10.5, `pine-of-glass` 0.9.1→0.10.2,
+  `@narumitw/pi-btw` 0.46.0→0.55.3, `@firstpick/pi-extension-cd` 0.1.2→0.1.3,
+  `pi-agent-browser-native` 0.2.72→0.5.0, `atlas-vision-mcp` 1.2.0→1.4.0,
+  `@pi-stef/figma` 0.3.4→0.3.5, `pi-zentui` 0.16.0→0.21.0. Of these, four cross a
+  major boundary (`pi-lens` 3→4, `pi-agent-browser-native` 0.2→0.5,
+  `pi-zentui` 0.16→0.21, `typescript-language-server` 5→6) — re-verify by
+  re-running `install.sh` (boot + smoke test) as the stack's pin policy
+  requires. `pi-web-providers`, `pi-stop`, `pi-slopchop`, `pi-token-burden`,
+  `pi-autoresearch`, `pi-package-updater` were already at latest and unchanged
+  (a stale-package review found `pi-token-burden` and `pi-stop` have no public
+  repo and trail the 250 dl/wk bar; kept as best-in-category pending a stronger
+  alternative — see FUTURE.md).
+- **LSP/server pins bumped**: `typescript-language-server` 5.3.0→6.0.0,
+  `@tobilu/qmd` 2.5.3→2.8.3 (`typescript`, `vscode-langservers-extracted`,
+  `yaml-language-server` already current). The `fast-uri`/`protobufjs`
+  overrides are untouched — they pin transitive patched releases within
+  dependents' accepted ranges, and a major bump there would exceed those
+  ranges.
+- **little-coder vendoring bumped** `LC_REF` v1.12.0 → v1.18.0. All 7 fetched
+  files re-checksummed; both `sed` tool-name patterns (`Read, Write, Edit, Bash,
+  Glob, Grep` and `WebFetch, WebSearch`) confirmed still present upstream at
+  v1.18.0 (an overridden `LC_REF` skips checksums with the usual notice).
+
+### Fixed (docs)
+
+- **Removed the stale `pi-opencode-go-provider` row** from the README stack
+  table — opencode-go is a built-in pi-ai provider (registered via
+  `OPENCODE_API_KEY` / `/login OpenCode Go`, present at
+  `@earendil-works/pi-ai/dist/providers/opencode-go.js`); the "required peer
+  for pi-opencode-go-cache" note was doc drift from before pi-ai bundled it.
+  The `pi-opencode-go-cache` npm row was also removed (it is now a vendored
+  local extension, documented in the caching section + `docs/architecture.md`'s
+  local-extensions table); the stack header is now "28 packages" (27 npm-pinned
+  and the dynamically-resolved `pi-tui` peer).
+- Synced the pi floor (`0.83`→`0.84.3`), package count, and local-extension
+  count (4→5) across README, FUTURE baseline, and `docs/architecture.md`.
+
 ## [0.4.0] — 2026-08-03
 
 ### Added

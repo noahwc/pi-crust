@@ -41,6 +41,7 @@ const EXPECTED = [
 	"tool-manager.ts",
 	"local-hardening-toggle.ts",
 	"shipped-loaded-check.ts",
+	"opencode-go-cache.ts",
 ] as const;
 
 export default function (pi: ExtensionAPI) {

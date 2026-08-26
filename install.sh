@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pi-crust — a curated pi.dev harness stack (Claude Code-like usability, pi modularity)
 set -euo pipefail
-PI_CRUST_VERSION="0.4.0" # bump per release; see CHANGELOG.md
+PI_CRUST_VERSION="0.5.0" # bump per release; see CHANGELOG.md
 
 # ── helpers ───────────────────────────────────────────────────────────────
 # require_cmd <name> <hint>: fail fast when a required binary is missing.
@@ -50,11 +50,11 @@ require_cmd pi "install it first: npm install -g --ignore-scripts @earendil-work
 require_cmd node "install Node.js 20+ first (this script and pi itself need it)"
 require_cmd rg "install it first: brew install ripgrep (pi's grep tool and pi-sandbox depend on it)"
 
-# pi >= 0.83.0 required: the stack is verified against pi 0.83 (TypeBox 1.3.7
+# pi >= 0.84.3 required: the stack is verified against pi 0.84.3 (TypeBox 1.3.7
 # runtime; native llama.cpp /llama router support landed in 0.81, which the
 # LLAMA_BASE_URL export below relies on). Older pi lacks those exports.
 pi_version=$(pi --version)
-min_pi_version="0.83.0"
+min_pi_version="0.84.3"
 if ! node -e '
 const parse = (version) =>
   version.split(".", 3).map((part) => Number.parseInt(part, 10) || 0);
@@ -100,44 +100,48 @@ packages=(
 	"$pi_tui_pin"
 
 	# core (Claude Code parity)
-	pi-mcp-adapter@2.18.0   # MCP server support (41k/wk)
-	pi-web-access@0.18.0    # web search + URL fetch + video/GitHub/PDF (29k/wk); config in ~/.pi/web-search.json (see below)
+	pi-mcp-adapter@2.27.0   # MCP server support (41k/wk)
+	pi-web-access@0.25.0    # web search + URL fetch + video/GitHub/PDF (29k/wk); config in ~/.pi/web-search.json (see below)
 	pi-web-providers@3.5.1  # async deep research only (web_research) — mapped below; no web_search/web_contents to avoid clashing with pi-web-access (395/wk)
-	pi-subagents@0.40.0     # task-style isolated subagents — official pi.dev package, 9 builtin agents (27.5k/wk)
-	pi-sandbox@0.6.2        # OS-level sandboxing with interactive prompts (827/wk)
-	@xaccefy/pi-xtodo@0.7.6 # simplified multi-step todo tracking (600/wk)
-	pi-questions@0.3.4      # structured questionnaire UI for ask_user (600/wk)
-	pi-memory@0.4.0         # persistent memory
-	pi-experiences@0.1.49   # human-reviewed habit learning (behavioral layer alongside skills/memory)
+	pi-subagents@0.56.0     # task-style isolated subagents — official pi.dev package, 9 builtin agents (27.5k/wk)
+	pi-sandbox@0.6.5        # OS-level sandboxing with interactive prompts (827/wk)
+	@xaccefy/pi-xtodo@0.9.4 # simplified multi-step todo tracking (600/wk)
+	@juicesharp/rpiv-ask-user-question@2.7.1 # structured questionnaire UI for ask_user — typed options instead of free-form (43.6k/wk); replaced stale pi-questions (20/wk, no publish since 2026-05)
+	pi-memory@0.4.2         # persistent memory
+	pi-experiences@0.1.63   # human-reviewed habit learning (behavioral layer alongside skills/memory)
 	pi-stop@1.3.0           # stop-loss tool for long-running/expensive tasks (432/wk)
-	pi-render-cache@1.1.0   # Stop pinning the CPU when streaming (90/wk)
-	pi-loop-police@1.14.0   # Stop model loops (1729/wk)
+	pi-render-cache@1.2.0   # Stop pinning the CPU when streaming (90/wk)
+	pi-loop-police@1.14.1   # Stop model loops (1729/wk)
 
 	# planning & review
-	@narumitw/pi-plan-mode@0.46.0 # Codex-like read-only /plan (1.6k/wk)
-	@narumitw/pi-goal@0.46.0      # /goal mode with goal_complete/goal_blocked tools (1.2k/wk)
+	@narumitw/pi-plan-mode@0.55.0 # Codex-like read-only /plan (1.6k/wk)
+	@narumitw/pi-goal@0.54.0      # /goal mode with goal_complete/goal_blocked tools (1.2k/wk)
 	pi-slopchop@0.10.1            # diff review with FIX/DISCUSS annotations (721/wk)
 
 	# reliability & efficiency
-	pi-lens@3.8.74             # LSP/linter/type-check feedback loop (8.5k/wk)
-	@ff-labs/pi-fff@0.10.1     # fuzzy file/content search (5.1k/wk)
-	pi-opencode-go-cache@0.3.1 # prompt caching for OpenCode Go models — 24h retention, per-session keys (112/wk)
+	pi-lens@4.1.2              # LSP/linter/type-check feedback loop (8.5k/wk)
+	@ff-labs/pi-fff@0.10.5     # fuzzy file/content search (5.1k/wk)
+	# NOTE: pi-opencode-go-cache is no longer an npm pin — pi-crust vendors a
+	# patched fork as a local extension (extensions/opencode-go-cache.ts, copied
+	# below) with env-tunable mid-conversation breakpoint density (everyN). The
+	# upstream npm package is pruned on re-run via cleanup_paths + the settings
+	# packages prune below.
 	pi-token-burden@0.6.5      # token usage monitoring (460/mo)
-	pine-of-glass@0.9.1        # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
+	pine-of-glass@0.10.2       # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
 
 	# workflow
-	@narumitw/pi-btw@0.46.0          # side questions without polluting history (2.2k/wk)
+	@narumitw/pi-btw@0.55.3          # side questions without polluting history (2.2k/wk)
 	pi-autoresearch@1.6.2            # metric-driven experiment loops (1k/wk)
 	pi-package-updater@0.1.1         # startup update notifier + /updates changelog pager
-	@firstpick/pi-extension-cd@0.1.2 # /cd session-cwd switcher — ranked dir suggestions, persistent history, aliases (413/mo); slash-commands only, zero tools/tokens
+	@firstpick/pi-extension-cd@0.1.3 # /cd session-cwd switcher — ranked dir suggestions, persistent history, aliases (413/mo); slash-commands only, zero tools/tokens
 
 	# frontend & design (Figma Config 2026 additions)
-	pi-agent-browser-native@0.2.72 # agent-browser as native tool for UI verification (2.1k/wk)
-	atlas-vision-mcp@1.2.0         # screenshot vision bridge for text-only models (774/wk)
-	@pi-stef/figma@0.3.4           # Figma REST tools, compact design context (466/wk)
+	pi-agent-browser-native@0.5.0 # agent-browser as native tool for UI verification (2.1k/wk)
+	atlas-vision-mcp@1.4.0         # screenshot vision bridge for text-only models (774/wk)
+	@pi-stef/figma@0.3.5           # Figma REST tools, compact design context (466/wk)
 
 	# ui
-	pi-zentui@0.16.0 # Starship-style statusline + TUI polish (1.5k/wk)
+	pi-zentui@0.21.0 # Starship-style statusline + TUI polish (1.5k/wk)
 )
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -311,7 +315,7 @@ _global_install() {
 }
 
 _global_install "typescript-language-server" "typescript-language-server" \
-	"typescript-language-server@5.3.0"
+	"typescript-language-server@6.0.0"
 _global_install "typescript" "tsc" \
 	"typescript@7.0.2"
 _global_install "vscode-json-language-server" "vscode-json-language-server" \
@@ -319,7 +323,7 @@ _global_install "vscode-json-language-server" "vscode-json-language-server" \
 _global_install "yaml-language-server" "yaml-language-server" \
 	"yaml-language-server@1.24.0"
 _global_install "qmd (pi-memory backend)" "qmd" \
-	"@tobilu/qmd@2.5.3"
+	"@tobilu/qmd@2.8.3"
 
 # ── config defaults: token efficiency ──────────────────────────────────────
 echo "==> applying config defaults"
@@ -383,6 +387,8 @@ cleanup_paths=(
 	"$HOME/.pi/agent/npm/node_modules/pi-llama-cpp"                   # pi-llama-cpp (superseded by pi 0.81+ native /llama router support)
 	"$HOME/.pi/agent/npm/node_modules/pi-hermes-memory"               # pi-hermes-memory package (replaced by pi-memory)
 	"$HOME/.pi/agent/npm/node_modules/pi-chrono"                      # pi-chrono package
+	"$HOME/.pi/agent/npm/node_modules/pi-opencode-go-cache"           # upstream npm package (replaced by vendored extensions/opencode-go-cache.ts fork with everyN)
+	"$HOME/.pi/agent/npm/node_modules/pi-questions"                   # stale ask_user questionnaire (replaced by @juicesharp/rpiv-ask-user-question)
 )
 for path in "${cleanup_paths[@]}"; do
 	if [ -e "$path" ]; then
@@ -432,6 +438,8 @@ json_merge "$HOME/.pi/agent/settings.json" '
     "npm:@tintinweb/pi-subagents",
     "npm:pi-btw@", // standalone pi-btw, replaced by @narumitw/pi-btw
     "npm:pi-llama-cpp", // superseded by pi 0.81+ native /llama (router mode)
+    "npm:pi-opencode-go-cache@", // npm package replaced by vendored local fork (extensions/opencode-go-cache.ts)
+    "npm:pi-questions@", // stale (no publish since 2026-05); replaced by @juicesharp/rpiv-ask-user-question
   ];
   if (Array.isArray(c.packages)) {
     c.packages = c.packages.filter((entry) => {
@@ -443,12 +451,20 @@ json_merge "$HOME/.pi/agent/settings.json" '
   c.subagents ??= {};
   c.subagents.defaultModel ??= "opencode-go/deepseek-v4-flash";
   c.subagents.defaultThinking ??= "low";
-  // Children load ONLY this extension (all others stay ambient-excluded).
-  c.subagents.defaultExtensions ??= [
-    "~/.pi/agent/npm/node_modules/pi-opencode-go-cache/extensions/opencode-go-cache.ts",
-  ];
+  // Children load ONLY this extension (all others stay ambient-excluded). The
+  // cache stamper is now a vendored local file (forked from
+  // pi-opencode-go-cache@0.3.1 with everyN mid-conversation breakpoints).
+  const cacheExtLocal = "~/.pi/agent/extensions/opencode-go-cache.ts";
+  const cacheExtNpm = "~/.pi/agent/npm/node_modules/pi-opencode-go-cache/extensions/opencode-go-cache.ts";
+  c.subagents.defaultExtensions ??= [cacheExtLocal];
+  // Migrate any stale npm-path entry from a prior install to the local fork.
+  if (Array.isArray(c.subagents.defaultExtensions)) {
+    c.subagents.defaultExtensions = c.subagents.defaultExtensions.map((p) =>
+      p === cacheExtNpm ? cacheExtLocal : p
+    );
+  }
 '
-echo "    pi-subagents: defaultModel=opencode-go/deepseek-v4-flash · defaultThinking=low · defaultExtensions=[opencode-go-cache only] (children get cache stamping, no other extensions); stale @tintinweb/pi-subagents + pi-btw entries pruned"
+echo "    pi-subagents: defaultModel=opencode-go/deepseek-v4-flash · defaultThinking=low · defaultExtensions=[vendored opencode-go-cache only] (children get cache stamping, no other extensions); stale @tintinweb/pi-subagents + pi-btw + pi-opencode-go-cache + pi-questions entries pruned"
 
 # pi-subagents compact tool description: the always-on `subagent` tool schema
 # (tool description + safety guidance) is ~7.7k chars in full mode; compact
@@ -542,9 +558,11 @@ cp "$script_dir/extensions/omlx.ts" "$HOME/.pi/agent/extensions/omlx.ts"
 cp "$script_dir/extensions/tool-manager.ts" "$HOME/.pi/agent/extensions/tool-manager.ts"
 cp "$script_dir/extensions/local-hardening-toggle.ts" "$HOME/.pi/agent/extensions/local-hardening-toggle.ts"
 cp "$script_dir/extensions/shipped-loaded-check.ts" "$HOME/.pi/agent/extensions/shipped-loaded-check.ts"
+cp "$script_dir/extensions/opencode-go-cache.ts" "$HOME/.pi/agent/extensions/opencode-go-cache.ts"
 echo "    tool-manager: deferred tool loading installed (manages active tools on session start)"
 echo "    local-hardening-toggle: advises on/off for vendored interceptors per active model"
 echo "    shipped-loaded-check: asserts the expected extension set is present at boot"
+echo "    opencode-go-cache: vendored fork installed (prompt_cache_key + 24h retention + cache_control breakpoints incl. everyN mid-conversation; PI_OPENCODE_GO_CACHE_EVERY_N default 12)"
 # Drop any static omlx provider from models.json (the extension owns it now).
 json_merge "$HOME/.pi/agent/models.json" '
   if (c.providers?.omlx) {
@@ -667,16 +685,16 @@ chmod 600 "$pi_env" 2>/dev/null
 # subdir at boot and a stale interceptor would keep firing and can break the TUI.
 #
 # Supply-chain hardening (FUTURE.md `harden-vendoring`): each fetched file is
-# sha256-verified against a pinned checksum recorded at v1.12.0; a mismatch or
+# sha256-verified against a pinned checksum recorded at v1.18.0; a mismatch or
 # missing path fails loudly instead of silently shipping a broken/partial set.
 # The tool-name sed transform is checked — it errors if an expected pattern is
 # absent upstream (signal that the patch drifted), rather than silently no-op'ing.
 lc_ext_dir="$HOME/.pi/agent/extensions"
 lc_dirs=(_shared read-guard output-parser quality-monitor context-watchdog)
 if [ "${PI_CRUST_LOCAL_HARDENING:-0}" = "1" ]; then
-	LC_REF="${LC_REF:-v1.12.0}"
-	if [ "$LC_REF" != "v1.12.0" ]; then
-		echo "    little-coder: LC_REF=$LC_REF overrides the pinned v1.12.0 — checksum verification SKIPPED (you are trusting the ref you named)"
+	LC_REF="${LC_REF:-v1.18.0}"
+	if [ "$LC_REF" != "v1.18.0" ]; then
+		echo "    little-coder: LC_REF=$LC_REF overrides the pinned v1.18.0 — checksum verification SKIPPED (you are trusting the ref you named)"
 	fi
 	lc_base="https://raw.githubusercontent.com/itayinbarr/little-coder/${LC_REF}/.pi/extensions"
 	mkdir -p "$lc_ext_dir/_shared" \
@@ -685,17 +703,17 @@ if [ "${PI_CRUST_LOCAL_HARDENING:-0}" = "1" ]; then
 		"$lc_ext_dir/quality-monitor" \
 		"$lc_ext_dir/context-watchdog"
 
-	# Pinned sha256 checksums at v1.12.0 (computed against the tagged release).
+	# Pinned sha256 checksums at v1.18.0 (computed against the tagged release).
 	# When bumping LC_REF: re-compute with `curl -fsSL <url> | shasum -a 256` and
 	# update both the tag and this list in the same change.
 	declare -A lc_sha256=(
-		["_shared/intervention.ts"]="8725a5fd983e13e94aee1c360aee68a6ac768204aee04e348be532340aeb79e5"
-		["read-guard/index.ts"]="7112d89fe19bb64acc8765ae3c7a16686ce554ce75d9ab113e5174a9cf51ec8f"
-		["output-parser/index.ts"]="7e45fca6e5f6e11dcd7b28c4172b13e63aa3d0115260c1c811e583f0d3cdaf1d"
-		["output-parser/parser.ts"]="a1a3cd30850bdc552e585922d545a39759b37e03f2ab8b361d4edb1d8bfa6ae0"
-		["quality-monitor/index.ts"]="7404f4dbf20a7f2033f81d46a8c29019b4e218a88b957b914224eea6c76b5d65"
-		["quality-monitor/quality.ts"]="59f0ed3eb0b91ddecbb6a97a237477eb7562a8731b6cca052b62180266a2327d"
-		["context-watchdog/index.ts"]="79b1e3e9693f65c6e0f6857022502d1f4d41f39952f454e674f35906978b5777"
+		["_shared/intervention.ts"]="f1abd3df8fde51616a3c334fbdbf11ff82775bafb563b10e549bdd6cc890bb79"
+		["read-guard/index.ts"]="f05a89062e1bfd711b32b263e806a0d43d0d36a3683cbfe3230f5881d05e03a4"
+		["output-parser/index.ts"]="4bbc1464c1cc28a7e9f9611721628f8e1bf3c84c5c46d491e9f9047daa18278b"
+		["output-parser/parser.ts"]="d96a9e7df2ca485b83eee8fa1a88f7e127e1aa0dda116c9eb4348a8c9b7662e7"
+		["quality-monitor/index.ts"]="f6f3842cbc9359ab4ec13a1bf6c7ca4466604de6aafbd93a0afafa64726fefbf"
+		["quality-monitor/quality.ts"]="d7d6944fbc831b23caaf9c58d1ab5d85b8f0527573507ed85b3e7934da9fb956"
+		["context-watchdog/index.ts"]="80e6a8059c578515bfe2b8826880353e8dcd6a6e61e45f433a1997ccd988c599"
 	)
 
 	echo "==> fetching little-coder extensions @ ${LC_REF}"
@@ -709,7 +727,7 @@ if [ "${PI_CRUST_LOCAL_HARDENING:-0}" = "1" ]; then
 			continue
 		fi
 		# Verify checksum only when on the pinned ref; an overridden ref is trusted as-is.
-		if [ "$LC_REF" = "v1.12.0" ]; then
+		if [ "$LC_REF" = "v1.18.0" ]; then
 			actual=$(shasum -a 256 "$out" | cut -d' ' -f1)
 			if [ "$actual" != "${lc_sha256[$f]}" ]; then
 				echo "    little-coder: FAIL checksum $f — expected ${lc_sha256[$f]}, got $actual" >&2
