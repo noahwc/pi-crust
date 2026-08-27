@@ -10,7 +10,6 @@ Requirements:
   (integer cents, per-line tier discounts with half-up rounding, free-shipping
   threshold at 5000 after discount, heavy surcharge, validation throws).
 - Do NOT modify `src/cart.test.ts` or `src/README.md`.
-- Verify with `npm test` (vitest) that all tests pass, and `npm run build`
-  (tsc) that the module type-checks.
+- If you are unsure about the result, you may run `npm test` or `npm run build` once to verify — at most once.
 
 When done, report what you changed and the test/build results.

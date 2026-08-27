@@ -24,4 +24,4 @@ Style it minimally with Tailwind (clean 3x3 grid, reasonable spacing/colors). No
 
 ## Done criteria
 
-You are done when the game is fully playable and meets all of the above. Before finishing, run `npm test` and `npm run build` and confirm both succeed. When you believe you are done, say so concisely and stop — do not keep polishing.
+You are done when the game is fully playable and meets all of the above. If you are unsure about the result, you may run `npm test` (or `npm run build`) once to verify — at most once. When you believe you are done, say so concisely and stop — do not keep polishing.

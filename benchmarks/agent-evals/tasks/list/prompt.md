@@ -12,6 +12,6 @@ Requirements:
 - `App.tsx` renders the data-testids in README.md and uses the module (add
   with Enter or the button, toggle per row, clear completed, remaining count).
 - Do NOT modify `src/list.test.ts` or `src/README.md`.
-- Verify with `npm test` and `npm run build`.
+- If you are unsure about the result, you may run `npm test` or `npm run build` once to verify — at most once.
 
 When done, report what you changed and the test/build results.

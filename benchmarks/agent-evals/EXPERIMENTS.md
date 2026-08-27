@@ -20,7 +20,26 @@ Experiment: **why is pi slower than opencode (v2: median 50s / $0.00262 vs 21s /
 | ref | --no-extensions + allowlist (chrome tax attribution) | 25s | $0.0010 | informational: pi floor with lean surface ≈ opencode |
 | 6 | --no-skills | 85s | $0.0016 | discard — no win (gateway noise) |
 | 7 | capstone: kept config (allowlist) vs opencode vs dsh | 35-55s | $0.0013-0.0016 | superseded by v2 of the change (see below) |
+| 10 | before_agent_start step-efficiency directive (batch + verify-once) | 40s | \$0.0019 | discard — cost flat but steps unchanged (6), no time win; model already batching on these small tasks |
 | 8 | BACKPORT: harness==product — removed --tools allowlist & PI_CRUST_TOOL_MANAGER=0 from run-pi.sh; tool-manager rebuilt on pi's native Dynamic Tool Loading (docs/extensions.md): CORE_ACTIVE workhorses + DORMANT_SEARCHABLE registered-but-parked, loaded via search_tools (verified: probe did search_tools→todo→created item). Curation rounds: 74→31 (34K→21K firstIn, $0.0034) → 20 (14K, $0.0029) → 12 (7.3K, $0.0019) → 12-stable (7.3K, $0.0018). | 35-50s | $0.0017-0.0020 | KEEP — pi cheaper than opencode on all 3 tasks ($0.0017-20 vs $0.0020-27), PASS everywhere, stable firstIn. Residual: mcp/subagent_supervisor/web_research forcibly re-added by their own packages; ls/find/grep don't re-activate on this pi build (search_tools restores); gateway LLM latency noise keeps time medians 30-50s. |
 | ref | attribution floor: --no-extensions + allowlist | 25s | $0.0010 | bare-pi floor ≈ opencode; the 30 npm packages (pi-xtodo/pix-ask/pi-experiences/plan-mode/goal/lens...) are the residual surface |
 
 (Log one line per iteration; git history carries the code state — ci-crust commits only, user config leaks to ~/.pi backups.)
+
+## Wall-time round (2026-08-27, continuation) — anatomy + verdict
+
+Goal: cut pi wall time without raising billed cost. All times are ttt medians (n=5).
+
+| component | measured | lever | status |
+|---|---|---|---|
+| request prefix | 34.2K→7.3K firstIn | active-set curation (dynamic tool loading) | shipped (cost also −47%) |
+| boot | ~2s | package factories | irreducible without dropping packages |
+| LLM per-turn | 13–21s | gateway + thinking-level; ~2 extra turns vs opencode at same billed output = round-trip latency, not tokens | model-driven, no pi-crust lever |
+| tools | 6–8s | agent-run npm test/build (prompt-instructed) | symmetric across harnesses |
+| lens write-hooks (lint/tests-on-write) | INERT in -p (no children, no stderr) | — | confirmed no hidden cost |
+| teardown/post-answer | ~0.1s (probe) — earlier 8–21s was the still-running final tool (measurement artifact, not harness) | — | resolved |
+| step-efficiency directive (before_agent_start injection) | 40s / $0.0019, steps 6 | tested, no time win, cost flat | DISCARDED (I10) |
+
+Decision (user): trim the task prompts' mandatory "run npm test and npm run build" to at-most-once verification — cuts ~10–15s of symmetric wall per trial from every harness (gates still enforce correctness). Applied to ttt/cart/list prompts.
+
+Bottom line: pi's residual wall gap to opencode (~35–50s vs 20–30s) is the agent loop's turn structure (+~2 thinking-heavy turns × TTFT/latency at identical billed output), not recoverable prefix/boot/hidden-work waste — pi-crust's recoverable overheads were: the 34K tool surface (fixed), the tool-manager clobber (fixed), extension chrome (curated), and now the prompt-mandated double verification (removed).
