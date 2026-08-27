@@ -66,7 +66,9 @@ try {
       headless: true,
     });
     const page = await browser.newPage();
-    await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "domcontentloaded" });
+    await page.goto(`http://127.0.0.1:${PORT}/`, {
+      waitUntil: "domcontentloaded",
+    });
 
     await page.waitForSelector("[data-cell]", { timeout: 10000 });
     step("board rendered with 9 cells", true);

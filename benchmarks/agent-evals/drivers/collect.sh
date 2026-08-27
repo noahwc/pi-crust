@@ -80,16 +80,17 @@ for (const h of ["pi", "opencode", "dsh"]) {
   lines.push(`| ${h} | ${hRows.length} | ${fmt(med((r) => r.timeS))} [${fmt(range((r) => r.timeS))}] | $${fmt(med((r) => r.cost)?.toFixed(5))} [$${fmt(range((r) => r.cost))}] | ${fmt(med((r) => r.in))} [${fmt(range((r) => r.in))}] | ${fmt(med((r) => r.out))} [${fmt(range((r) => r.out))}] | ${fmt(med((r) => r.cache))} [${fmt(range((r) => r.cache))}] | ${fmt(med((r) => r.tokens))} | ${avgps} |`);
 }
 lines.push("");
-lines.push("## Per-task x harness medians (PASS runs only)");
+lines.push("## Per-task x harness medians + min–max ranges (PASS runs only)");
 lines.push("");
-lines.push("| task | harness | n | time s | billed $ | total tok |");
+lines.push("| task | harness | n | time s [min–max] | billed $ [min–max] | total tok [min–max] |");
 lines.push("|---|---|---|---|---|---|");
 for (const task of TASKS) {
   for (const h of ["pi", "opencode", "dsh"]) {
     const tr = rows.filter((r) => r.task === task && r.harness === h && r.pass === "PASS");
     if (!tr.length) continue;
     const med = (f) => { const v = tr.map(f).filter((x) => x !== null && x !== undefined); if (!v.length) return null; v.sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
-    lines.push(`| ${task} | ${h} | ${tr.length} | ${fmt(med((r) => r.timeS))} | $${fmt(med((r) => r.cost)?.toFixed(5))} | ${fmt(med((r) => r.tokens))} |`);
+    const range = (f, d = 0) => { const v = tr.map(f).filter((x) => x !== null && x !== undefined); if (!v.length) return null; return `${(Math.min(...v)).toFixed(d)}–${(Math.max(...v)).toFixed(d)}`; };
+    lines.push(`| ${task} | ${h} | ${tr.length} | ${fmt(med((r) => r.timeS))} [${range((r) => r.timeS)}] | $${fmt(med((r) => r.cost)?.toFixed(5))} [$${range((r) => r.cost, 5)}] | ${fmt(med((r) => r.tokens))} [${range((r) => r.tokens)}] |`);
   }
 }
 lines.push("");
