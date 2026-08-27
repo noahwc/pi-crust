@@ -83,3 +83,12 @@ A/B on ttt n=5 (same window):
 | current shipped (vendored only) | 35s | $0.0018 | 7140 | 7100-11212 (bloat) | 6 | 15.3s |
 
 Verdict: ADOPT pi-cache-optimizer; DISABLE the vendored opencode-go-cache fork by default (redundant when the optimizer is present; A ≈ B). Payload unchanged (key still pi-ai's 01a044xx shard; optimizer's fallback fires only without one). Note overlaps: footer stats duplicate pine-of-glass cachemire (opt-out via env); prompt rewrite + skill compression may be worth env-controlling if behavior shifts. install.sh pins/reconcile updated (commit pending).
+
+## Full plugin inventory audit (2026-08-27) — user: KEEP ALL (no changes)
+
+Weekly adoption × last publish for the installed set (data at /tmp/pkgdata.txt):
+- Dead-ish/near-zero: pi-package-updater (24/wk, startup notifier w/ boot cost), extension-cd (26/wk), token-burden (58/wk), experiences (462/wk, all tools dormant), slopchop (537/wk, dormant)
+- Dormant-weight (parked by tool-manager, keep if commands used): btw (8.7k/wk), goal (14.9k/wk /goal mode), figma (230/wk, parked), agent-browser-native (3.5k/wk, parked)
+- Capability-vs-cost: pi-mcp-adapter (179k/wk — ZERO configured servers here; force-re-adds the mcp tool, +~500 tok/request). Re-evaluate when adding MCP servers.
+- Verify-keep: lens, subagents, web-access, rpiv-ask, memory, fff, pine-of-glass, cache-optimizer, loop-police, render-cache, zentui, sandbox, autoresearch, vision-handoff (user swap), pi-stop, web-providers (intentional split w/ web-access).
+- Reference: pi.dev docs (extensions#dynamic-tool-loading) + pi list output are the canonical inventory surfaces; tool-manager parking makes most of this set request-inert already.
