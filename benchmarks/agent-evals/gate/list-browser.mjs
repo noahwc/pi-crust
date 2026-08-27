@@ -37,7 +37,7 @@ try {
     step("preview server started", true);
     browser = await chromium.launch({ executablePath: CHROME, headless: true });
     const page = await browser.newPage();
-    await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "networkidle" });
+    await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "domcontentloaded" });
 
     const remaining = async () => (await page.locator('[data-testid="remaining"]').innerText()).trim();
     const itemCount = () => page.locator("li[data-testid^='item-']").count();
@@ -46,7 +46,7 @@ try {
       await page.locator('[data-testid="add-button"]').click();
     };
 
-    await page.waitForSelector('[data-testid="remaining"]', { timeout: 5000 });
+    await page.waitForSelector('[data-testid="remaining"]', { timeout: 10000 });
     step("app renders", true);
     step("starts with 0 remaining", (await remaining()) === "0 remaining", await remaining());
 

@@ -92,3 +92,19 @@ Weekly adoption × last publish for the installed set (data at /tmp/pkgdata.txt)
 - Capability-vs-cost: pi-mcp-adapter (179k/wk — ZERO configured servers here; force-re-adds the mcp tool, +~500 tok/request). Re-evaluate when adding MCP servers.
 - Verify-keep: lens, subagents, web-access, rpiv-ask, memory, fff, pine-of-glass, cache-optimizer, loop-police, render-cache, zentui, sandbox, autoresearch, vision-handoff (user swap), pi-stop, web-providers (intentional split w/ web-access).
 - Reference: pi.dev docs (extensions#dynamic-tool-loading) + pi list output are the canonical inventory surfaces; tool-manager parking makes most of this set request-inert already.
+
+## Backport round: opencode-crust + dsh-crust (2026-08-27; I16-I17)
+
+Translated pi learnings to the other two crusts:
+
+**opencode-crust** (commit fdcb23a, product==harness):
+- opencode-go/deepseek-v4-flash: added setCacheKey:true (the config had it for anthropic/openai/opencode/google/github but NOT opencode-go — our actual provider) + per-model reasoningEffort:high as PRODUCT defaults; bench overlay removed from run-opencode.sh (no bespoke mode).
+- Fixed dead plugin: ~/code/.opencode/plugin/tokenizer-registry.d.ts was being loaded by opencode as a plugin ("Plugin export is not a function" every boot under ~/code) — renamed to .d.mts (still types for the .mjs; no load error).
+- Post-backport ttt: 15s / $0.0020 / firstIn 10.85K (PASS 5/5 after gate fix; vs 20s/$0.0022 capstone earlier).
+
+**dsh-crust** (commit aaafdee; new @noahclarke/dsh-crust-headless bundle wired into the headless profile):
+- Park heavy/unused tool plugins for one-shot runs: tool-pwsh, tool-jobs, tool-schedule, tool-ralph, tool-web, tool-workflow, tool-bash-persistent (core: bash/fs/fs-search/str-replace-editor/todo/subagent/skill remain).
+- ttt n=5: 25s → 20s, $0.0023 → $0.0019, firstIn 8.15K → 6.24K (stable, zero bloat) — same lever as pi's curation.
+- Not applied: llm-pi-ai profile cacheRetention (adapter supports it, but dsh cacheRead already ~53K/trial via gateway auto-cache; CACHE_RESEARCH.md already decided against cache_control staging — deferred).
+
+**Gate hardening** (both browser gates, all harnesses): waitUntil networkidle → domcontentloaded + waitForSelector timeout 5s→10s — eliminated the intermittent browser-gate flakes (2 of 10 earlier runs failed only at the gate; reruns PASS).
