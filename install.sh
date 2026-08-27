@@ -100,27 +100,27 @@ packages=(
 	"$pi_tui_pin"
 
 	# core (Claude Code parity)
-	pi-mcp-adapter@2.27.0   # MCP server support (41k/wk)
-	pi-web-access@0.25.0    # web search + URL fetch + video/GitHub/PDF (29k/wk); config in ~/.pi/web-search.json (see below)
-	pi-web-providers@3.5.1  # async deep research only (web_research) — mapped below; no web_search/web_contents to avoid clashing with pi-web-access (395/wk)
-	pi-subagents@0.56.0     # task-style isolated subagents — official pi.dev package, 9 builtin agents (27.5k/wk)
-	pi-sandbox@0.6.5        # OS-level sandboxing with interactive prompts (827/wk)
-	@xaccefy/pi-xtodo@0.9.4 # simplified multi-step todo tracking (600/wk)
+	pi-mcp-adapter@2.27.0                    # MCP server support (41k/wk)
+	pi-web-access@0.25.0                     # web search + URL fetch + video/GitHub/PDF (29k/wk); config in ~/.pi/web-search.json (see below)
+	pi-web-providers@3.5.1                   # async deep research only (web_research) — mapped below; no web_search/web_contents to avoid clashing with pi-web-access (395/wk)
+	pi-subagents@0.56.0                      # task-style isolated subagents — official pi.dev package, 9 builtin agents (27.5k/wk)
+	pi-sandbox@0.6.5                         # OS-level sandboxing with interactive prompts (827/wk)
+	# @xaccefy/pi-xtodo@0.9.4                  # simplified multi-step todo tracking (600/wk) — DISABLED 2026-08-27 (user: rarely used; todo tool removed from surface)
 	@juicesharp/rpiv-ask-user-question@2.7.1 # structured questionnaire UI for ask_user — typed options instead of free-form (43.6k/wk); replaced stale pi-questions (20/wk, no publish since 2026-05)
-	pi-memory@0.4.2         # persistent memory
-	pi-experiences@0.1.63   # human-reviewed habit learning (behavioral layer alongside skills/memory)
-	pi-stop@1.3.0           # stop-loss tool for long-running/expensive tasks (432/wk)
-	pi-render-cache@1.2.0   # Stop pinning the CPU when streaming (90/wk)
-	pi-loop-police@1.14.1   # Stop model loops (1729/wk)
+	pi-memory@0.4.2                          # persistent memory
+	pi-experiences@0.1.63                    # human-reviewed habit learning (behavioral layer alongside skills/memory)
+	pi-stop@1.3.0                            # stop-loss tool for long-running/expensive tasks (432/wk)
+	pi-render-cache@1.2.0                    # Stop pinning the CPU when streaming (90/wk)
+	pi-loop-police@1.14.1                    # Stop model loops (1729/wk)
 
 	# planning & review
-	@narumitw/pi-plan-mode@0.55.0 # Codex-like read-only /plan (1.6k/wk)
+	# @narumitw/pi-plan-mode@0.55.0 # Codex-like read-only /plan (1.6k/wk) — DISABLED 2026-08-27 (user: rarely used; plan tools removed from surface)
 	@narumitw/pi-goal@0.54.0      # /goal mode with goal_complete/goal_blocked tools (1.2k/wk)
 	pi-slopchop@0.10.1            # diff review with FIX/DISCUSS annotations (721/wk)
 
 	# reliability & efficiency
-	pi-lens@4.1.2              # LSP/linter/type-check feedback loop (8.5k/wk)
-	@ff-labs/pi-fff@0.10.5     # fuzzy file/content search (5.1k/wk)
+	pi-lens@4.1.2          # LSP/linter/type-check feedback loop (8.5k/wk)
+	@ff-labs/pi-fff@0.10.5 # fuzzy file/content search (5.1k/wk)
 	# NOTE: pi-opencode-go-cache is no longer an npm pin — pi-crust vendors a
 	# patched fork as a local extension (extensions/opencode-go-cache.ts, copied
 	# below) with env-tunable mid-conversation breakpoint density (everyN) and a
@@ -131,8 +131,8 @@ packages=(
 	# request prefix cache-warm (flat cost) and suppress the intermittent
 	# tool-surface bloat seen with it disabled (bench: ttt 30-35s / $0.0017,
 	# zero bloat runs vs ~1-in-5; benchmarks/agent-evals/EXPERIMENTS.md I12).
-	pi-token-burden@0.6.5      # token usage monitoring (460/mo)
-	pine-of-glass@0.10.2       # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
+	pi-token-burden@0.6.5 # token usage monitoring (460/mo)
+	pine-of-glass@0.10.2  # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
 
 	# workflow
 	@narumitw/pi-btw@0.55.3          # side questions without polluting history (2.2k/wk)
@@ -142,8 +142,8 @@ packages=(
 
 	# frontend & design (Figma Config 2026 additions)
 	pi-agent-browser-native@0.5.0 # agent-browser as native tool for UI verification (2.1k/wk)
-	atlas-vision-mcp@1.4.0         # screenshot vision bridge for text-only models (774/wk)
-	@pi-stef/figma@0.3.5           # Figma REST tools, compact design context (466/wk)
+	pi-vision-handoff@0.10.0      # vision-bridge for text-only models: pick a vision model, it describes images and hands the text description back (monotykamary, MIT, zero deps) — REPLACED atlas-vision-mcp 2026-08-27 (user swap: interactive picker + model choice instead of fixed bridge; atlas-vision pruned via cleanup_paths/settings)
+	@pi-stef/figma@0.3.5          # Figma REST tools, compact design context (466/wk)
 
 	# ui
 	pi-zentui@0.21.0 # Starship-style statusline + TUI polish (1.5k/wk)
@@ -394,6 +394,7 @@ cleanup_paths=(
 	"$HOME/.pi/agent/npm/node_modules/pi-chrono"                      # pi-chrono package
 	"$HOME/.pi/agent/npm/node_modules/pi-opencode-go-cache"           # upstream npm package (replaced by vendored extensions/opencode-go-cache.ts fork with everyN)
 	"$HOME/.pi/agent/npm/node_modules/pi-questions"                   # stale ask_user questionnaire (replaced by @juicesharp/rpiv-ask-user-question)
+	"$HOME/.pi/agent/npm/node_modules/atlas-vision-mcp"               # replaced by pi-vision-handoff (2026-08-27 user swap)
 )
 for path in "${cleanup_paths[@]}"; do
 	if [ -e "$path" ]; then
@@ -445,6 +446,7 @@ json_merge "$HOME/.pi/agent/settings.json" '
     "npm:pi-llama-cpp", // superseded by pi 0.81+ native /llama (router mode)
     "npm:pi-opencode-go-cache@", // npm package replaced by vendored local fork (extensions/opencode-go-cache.ts)
     "npm:pi-questions@", // stale (no publish since 2026-05); replaced by @juicesharp/rpiv-ask-user-question
+    "npm:@xynogen/pix-ask@", // stale pi-hypa package — node_modules pruned (see cleanup_paths), settings entry is drift; the structured questionnaire is rpiv-ask-user-question
   ];
   if (Array.isArray(c.packages)) {
     c.packages = c.packages.filter((entry) => {

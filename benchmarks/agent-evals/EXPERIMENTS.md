@@ -61,3 +61,12 @@ Attempts to remove it:
 - System prompt dump (before_agent_start): 17,235 chars, generic tool guidance, no explicit explore-twice instruction — so nothing trivially removable there; a compact-customPrompt trim is a larger, riskier lever (would change quality).
 
 Plugin assessment (installed set): pi-loop-police (loop SAFETY; no turn reduction), pi-stop (turn CAP — would truncate tasks, not finish them), pine-of-glass cachemire (cache observability — diagnostic), pi-token-burden (monitoring). Would ADD turns: pi-subagents delegation, slopchop review, plan-mode, experiences, pi-xtodo. Conclusion: no pi plugin reduces turn count for this task class without harming completion; the shipped wins (cache ext prefix stability, verify-once prompt) already cut steps 6→5 and stabilized prefixes.
+
+## Package-surface prune (2026-08-27, user-directed)
+
+Removed from the active package set (settings.json + install.sh pins commented/pruned):
+- pi-xtodo (todo tool), plan-mode (plan tools) — user: rarely used; verified gone from request surface (firstIn ~6.6K, ~700 tok smaller registry).
+- pix-ask — STALE duplicate (install.sh already pruned its node_modules; settings entry was drift; questionnaire tool lives in rpiv-ask-user-question). Settings prune added to install.sh.
+- atlas-vision-mcp → swapped for pi-vision-handoff@0.10.0 (interactive vision-model picker, text hand-off; MIT, zero deps) per user. Prune added.
+
+Audit of overlaps/non-useful (kept): rpiv-ask (the questionnaire), web-access + web-providers (intentional split), fff (frecency fuzzy search ≠ built-in grep), memory/lens/loop-police/subagents/autoresearch core. Flagged but kept pending user: pi-mcp-adapter (no servers configured; forces mcp tool re-add), pi-package-updater (startup notifier), pi-experiences (habits), pi-slopchop, pi-btw, pi-goal, extension-cd.
