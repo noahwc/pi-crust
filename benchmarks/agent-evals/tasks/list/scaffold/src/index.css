@@ -1,0 +1,6 @@
+:root { font-family: system-ui, sans-serif; }
+body { margin: 2rem; }
+input, button { font-size: 1rem; margin-right: 0.5rem; }
+ul { list-style: none; padding: 0; }
+li + li { margin-top: 0.25rem; }
+.done span { text-decoration: line-through; opacity: 0.6; }
