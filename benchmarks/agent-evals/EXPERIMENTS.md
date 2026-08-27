@@ -49,6 +49,7 @@ Bottom line: pi's residual wall gap to opencode (~35–50s vs 20–30s) is the a
 Hypothesis (user): the gateway replies faster to opencode/dsh than to pi (request-shape effect). Controlled test: same prompt, interleaved direct-curl runs, pi's exact body (prompt_cache_key + prompt_cache_retention=24h + thinking:{type:'enabled'} + reasoning_effort:high + max_tokens:384000) vs opencode's body (reasoning_effort:high only). Results (n=4-8): TTFT 979-1321ms both; totals flipped direction between batches (pi 9.2s vs oc 19.9s in one, pi 19.0s vs oc 14.6s in earlier) — variance dominates, NO systematic gateway favoritism by shape. One real quirk: a custom prompt_cache_key misses the gateway auto-cache on first request (cold prefill once); benign within-run.
 
 Checks that pi plugins could help wall time:
+
 - PI_CACHE_RETENTION=long: 35s / $0.0018 — neutral (I11, discarded).
 - **opencode-go-cache vendored extension ENABLED (was disabled top-level)**: 30/35s / $0.0017, LLM 10.8-15.0s, **firstIn tight (7.3-7.6K, ZERO bloat runs across both batches vs ~1-in-5 baseline)**, flat cost, PASS 5/5, no stamping errors (I12/I12b). KEPT — shipped as pi-crust default (install.sh reconciles settings; repo fork already carries the model allowlist).
 
@@ -57,6 +58,7 @@ Checks that pi plugins could help wall time:
 Goal: cut pi's turn count (was 6 vs opencode 4; now 5 after verify-once prompt + cache default). Flow analysis (fresh runs): pi = explore(t1: bash+read) → explore again(t2: read+read) → write → bash verify → final; opencode = read×3 in one step → write → verify → final. The extra turn is a second exploration round.
 
 Attempts to remove it:
+
 - I13: targeted before_agent_start directive ("gather all files in first round; combine verification into one bash call; no review-only turns") — steps STILL 5, 35s / $0.0018, PASS 5/5. No effect (same as I10's generic directive). The model's exploration pattern is prompt-insensitive on these small tasks.
 - System prompt dump (before_agent_start): 17,235 chars, generic tool guidance, no explicit explore-twice instruction — so nothing trivially removable there; a compact-customPrompt trim is a larger, riskier lever (would change quality).
 
@@ -65,6 +67,7 @@ Plugin assessment (installed set): pi-loop-police (loop SAFETY; no turn reductio
 ## Package-surface prune (2026-08-27, user-directed)
 
 Removed from the active package set (settings.json + install.sh pins commented/pruned):
+
 - pi-xtodo (todo tool), plan-mode (plan tools) — user: rarely used; verified gone from request surface (firstIn ~6.6K, ~700 tok smaller registry).
 - pix-ask — STALE duplicate (install.sh already pruned its node_modules; settings entry was drift; questionnaire tool lives in rpiv-ask-user-question). Settings prune added to install.sh.
 - atlas-vision-mcp → swapped for pi-vision-handoff@0.10.0 (interactive vision-model picker, text hand-off; MIT, zero deps) per user. Prune added.
@@ -76,6 +79,7 @@ Audit of overlaps/non-useful (kept): rpiv-ask (the questionnaire), web-access + 
 pi-cache-optimizer@2.8.6 (jiangge, MIT, zero deps, active: v2.8.6 4 days old, Pi 0.82+): stable system-prompt ordering, OpenAI-compatible cache-key fallback, proxy-compat warnings + /cache-optimizer fix (models.json only after approval), footer cache stats.
 
 A/B on ttt n=5 (same window):
+
 | config | time | cost | firstIn med | firstIn range | steps | LLM |
 |---|---|---|---|---|---|---|
 | pi-cache-optimizer only (vendored ext off) | 30s | $0.0016 | 7006 | 6944-7008 (ZERO variance) | 5 | 11.3s |
@@ -87,6 +91,7 @@ Verdict: ADOPT pi-cache-optimizer; DISABLE the vendored opencode-go-cache fork b
 ## Full plugin inventory audit (2026-08-27) — user: KEEP ALL (no changes)
 
 Weekly adoption × last publish for the installed set (data at /tmp/pkgdata.txt):
+
 - Dead-ish/near-zero: pi-package-updater (24/wk, startup notifier w/ boot cost), extension-cd (26/wk), token-burden (58/wk), experiences (462/wk, all tools dormant), slopchop (537/wk, dormant)
 - Dormant-weight (parked by tool-manager, keep if commands used): btw (8.7k/wk), goal (14.9k/wk /goal mode), figma (230/wk, parked), agent-browser-native (3.5k/wk, parked)
 - Capability-vs-cost: pi-mcp-adapter (179k/wk — ZERO configured servers here; force-re-adds the mcp tool, +~500 tok/request). Re-evaluate when adding MCP servers.
@@ -98,11 +103,13 @@ Weekly adoption × last publish for the installed set (data at /tmp/pkgdata.txt)
 Translated pi learnings to the other two crusts:
 
 **opencode-crust** (commit fdcb23a, product==harness):
+
 - opencode-go/deepseek-v4-flash: added setCacheKey:true (the config had it for anthropic/openai/opencode/google/github but NOT opencode-go — our actual provider) + per-model reasoningEffort:high as PRODUCT defaults; bench overlay removed from run-opencode.sh (no bespoke mode).
 - Fixed dead plugin: ~/code/.opencode/plugin/tokenizer-registry.d.ts was being loaded by opencode as a plugin ("Plugin export is not a function" every boot under ~/code) — renamed to .d.mts (still types for the .mjs; no load error).
 - Post-backport ttt: 15s / $0.0020 / firstIn 10.85K (PASS 5/5 after gate fix; vs 20s/$0.0022 capstone earlier).
 
 **dsh-crust** (commit aaafdee; new @noahclarke/dsh-crust-headless bundle wired into the headless profile):
+
 - Park heavy/unused tool plugins for one-shot runs: tool-pwsh, tool-jobs, tool-schedule, tool-ralph, tool-web, tool-workflow, tool-bash-persistent (core: bash/fs/fs-search/str-replace-editor/todo/subagent/skill remain).
 - ttt n=5: 25s → 20s, $0.0023 → $0.0019, firstIn 8.15K → 6.24K (stable, zero bloat) — same lever as pi's curation.
 - Not applied: llm-pi-ai profile cacheRetention (adapter supports it, but dsh cacheRead already ~53K/trial via gateway auto-cache; CACHE_RESEARCH.md already decided against cache_control staging — deferred).

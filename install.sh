@@ -131,9 +131,9 @@ packages=(
 	# request prefix cache-warm (flat cost) and suppress the intermittent
 	# tool-surface bloat seen with it disabled (bench: ttt 30-35s / $0.0017,
 	# zero bloat runs vs ~1-in-5; benchmarks/agent-evals/EXPERIMENTS.md I12).
-	pi-token-burden@0.6.5 # token usage monitoring (460/mo)
+	pi-token-burden@0.6.5    # token usage monitoring (460/mo)
 	pi-cache-optimizer@2.8.6 # prompt/KV cache hit-rate optimizer (jiangge, MIT, zero deps): stable system-prompt ordering, OpenAI-compatible cache-key fallback, proxy-compat warnings, footer cache stats (overlaps pine-of-glass cachemire's footer — disable via env if unused). ADOPTED 2026-08-27 over the vendored opencode-go-cache fork (bench A/B ttt n=5: 30s/$0.0016 vs 35s/$0.0018, zero prefix-bloat runs; the vendored fork stays SHIPPED but DISABLED by default — see settings reconcile)
-	pine-of-glass@0.10.2  # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
+	pine-of-glass@0.10.2     # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
 
 	# workflow
 	@narumitw/pi-btw@0.55.3          # side questions without polluting history (2.2k/wk)

@@ -26,7 +26,7 @@ TEST_OK=0
 BROWSER_OK=0
 npm run build >build.log 2>&1 && BUILD_OK=1
 npx vitest run >vitest.log 2>&1 && TEST_OK=1
-node "/Users/noahclarke/code/pi-crust/benchmarks/agent-evals/gate/list-browser.mjs" "$TRIAL" >browser.log 2>&1 && BROWSER_OK=1
+node "$ROOT/gate/list-browser.mjs" "$TRIAL" >browser.log 2>&1 && BROWSER_OK=1
 
 BROWSER_PASS="null"
 if [ -f gate-browser.json ]; then

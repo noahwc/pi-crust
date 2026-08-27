@@ -5,7 +5,7 @@ constant in `install.sh` and tagged on git. The format is based on Keep a
 Changelog; this project adheres to Semantic Versioning while pre-1.0 (any
 phase may change behavior).
 
-## [0.5.0] — 2026-08-25
+## [0.5.0] — 2026-08-27
 
 ### Added
 
@@ -93,6 +93,40 @@ phase may change behavior).
   and the dynamically-resolved `pi-tui` peer).
 - Synced the pi floor (`0.83`→`0.84.3`), package count, and local-extension
   count (4→5) across README, FUTURE baseline, and `docs/architecture.md`.
+
+### Changed — efficiency round (2026-08-26/27, bench/perf)
+
+- **`tool-manager` rebuilt on pi's native dynamic tool loading**
+  ([docs/extensions#dynamic-tool-loading](https://pi.dev/docs/latest/extensions#dynamic-tool-loading)):
+  a curated 12-tool workhorse set is the default active surface, heavy/domain
+  suites (figma, ast-grep, experiences, plan-mode, browser/MCP, memory ops…)
+  stay registered-but-dormant and load on demand through a `search_tools`
+  loader (purely additive `setActiveTools`). The session-start handler now
+  respects user tool restrictions (`--tools`) instead of clobbering them.
+  Effect: default per-request prefix **34K → 7.3K tokens**, ttt billed cost
+  **−47%**, and the intermittent tool-surface bloat runs eliminated (iterations
+  I6–I9 in `benchmarks/agent-evals/EXPERIMENTS.md`).
+- **`pi-cache-optimizer` adopted as the default cache strategy**; the vendored
+  `opencode-go-cache` fork ships **disabled by default** (redundant on the
+  opencode-go/deepseek route; kept for other routes — re-enable by removing the
+  `-extensions/opencode-go-cache.ts` settings entry). Its stable system-prompt
+  rewrite gives zero first-prefix variance (I12–I15: ttt 30s / $0.0016,
+  PASS 5/5).
+- **Package surface pruned**: `pi-xtodo`, `plan-mode`, and the stale `pix-ask`
+  removed from pins/settings; `atlas-vision-mcp` swapped for
+  `pi-vision-handoff@0.10.0`; stale settings-entry prunes added to `install.sh`.
+  Full plugin-inventory audit (weekly adoption, roles, overlaps) in
+  EXPERIMENTS.md.
+- **Benchmark harness == product**: headless bench runs use the default pi
+  config (no bespoke allowlists/opt-outs); task prompts trimmed to
+  at-most-once verification; browser gates hardened (`networkidle` →
+  `domcontentloaded`, 10s selector timeout) — eliminating gate flakes.
+- **Bench infrastructure**: 3-task × 3-harness × 10-run billed-cost benchmark
+  (ttt/cart/list, deepseek-v4-flash @ opencode-go, thinking pinned high across
+  harnesses; per-trial phase accounting — startup/llm/tool ms — cost with
+  catalog rates, overhead proxy `firstInputTokens`, tool-call and reasoning
+  evidence; opencode billed totals read from session rows incl. children).
+  Apples-to-apples medians and min–max ranges: `~/code/agent-evals/REPORT.md`.
 
 ## [0.4.0] — 2026-08-03
 
