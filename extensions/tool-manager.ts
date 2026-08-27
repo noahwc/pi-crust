@@ -94,6 +94,23 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on('session_start', () => {
+    // Opt-out for headless/task runs: deferred-loading + search_tools are
+    // interactive conveniences; in batch mode they re-widen an explicit tool
+    // allowlist (--tools) once other machinery has applied it, bloating the
+    // request prefix. Set PI_CRUST_TOOL_MANAGER=0 to skip the CORE set
+    // entirely (the --tools allowlist then rules deterministically).
+    if (process.env.PI_CRUST_TOOL_MANAGER === '0') return;
+    // Only narrow to the core set when the session actually starts with every
+    // registered tool active (the default). If the active set is already a
+    // strict restriction (e.g. the CLI `--tools` allowlist applied a custom
+    // subset, or another extension trimmed it), respect that restriction and
+    // do NOT clobber it — silently widening the surface back to CORE_TOOLS
+    // re-bloats the request prefix (tokens + prefill latency) and defeats the
+    // user's explicit intent.
+    const allNames = pi.getAllTools().map(toolName);
+    const activeNames = pi.getActiveTools();
+    const userRestricted = allNames.length > activeNames.length;
+    if (userRestricted) return;
     // Pass the full core set directly to setActiveTools rather than
     // intersecting with getAllTools(). Extension load order is not
     // guaranteed — if tool-manager's session_start fires before another
