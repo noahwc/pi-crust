@@ -2,10 +2,13 @@
 # gate.sh (cart) — objective acceptance gate for one trial directory.
 # Usage: gate.sh <trialDir>   (writes gate.json: {build, tests, browser, specIntact, pass})
 set -uo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # .../benchmarks/agent-evals
-ME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"          # this task's dir
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" # .../benchmarks/agent-evals
+ME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"         # this task's dir
 TRIAL="${1:?usage: gate.sh <trialDir>}"
-cd "$TRIAL" || { echo '{"pass":false,"error":"trial dir missing"}' >gate.json; exit 1; }
+cd "$TRIAL" || {
+  echo '{"pass":false,"error":"trial dir missing"}' >gate.json
+  exit 1
+}
 
 GOLD_SRC="$ME/scaffold/src"
 

@@ -76,7 +76,11 @@ describe("checkout pricing", () => {
   });
 
   it("rejects invalid line items", () => {
-    expect(() => computeOrder([{ sku: "a", qty: 0, unitPriceCents: 100 }])).toThrow();
-    expect(() => computeOrder([{ sku: "a", qty: 1, unitPriceCents: -5 }])).toThrow();
+    expect(() =>
+      computeOrder([{ sku: "a", qty: 0, unitPriceCents: 100 }]),
+    ).toThrow();
+    expect(() =>
+      computeOrder([{ sku: "a", qty: 1, unitPriceCents: -5 }]),
+    ).toThrow();
   });
 });

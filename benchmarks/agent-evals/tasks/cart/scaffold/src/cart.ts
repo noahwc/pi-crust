@@ -2,7 +2,7 @@
 // every pricing rule matches the spec.
 export interface LineItem {
   sku: string;
-  qty: number;            // >= 1
+  qty: number; // >= 1
   unitPriceCents: number; // >= 0
   isHeavy?: boolean;
 }

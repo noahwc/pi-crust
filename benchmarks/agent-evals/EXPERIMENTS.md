@@ -19,7 +19,8 @@ Experiment: **why is pi slower than opencode (v2: median 50s / $0.00262 vs 21s /
 | 5 | tool-manager file removed (registration too) | 50s | $0.0014 | discard — bloat persists ⇒ extension-presence effect, not tm-specific |
 | ref | --no-extensions + allowlist (chrome tax attribution) | 25s | $0.0010 | informational: pi floor with lean surface ≈ opencode |
 | 6 | --no-skills | 85s | $0.0016 | discard — no win (gateway noise) |
-| 7 | capstone: kept config vs opencode vs dsh, ttt n=5 + cart/list n=3 | pi 35-55s | pi $0.0013-0.0016 | KEEPS (all PASS). pi now cheaper than opencode on all 3 tasks ($0.0013-16 vs $0.0020-27); opencode still 2-3× faster wall. |
+| 7 | capstone: kept config (allowlist) vs opencode vs dsh | 35-55s | $0.0013-0.0016 | superseded by v2 of the change (see below) |
+| 8 | BACKPORT: harness==product — removed --tools allowlist & PI_CRUST_TOOL_MANAGER=0 from run-pi.sh; tool-manager rebuilt on pi's native Dynamic Tool Loading (docs/extensions.md): CORE_ACTIVE workhorses + DORMANT_SEARCHABLE registered-but-parked, loaded via search_tools (verified: probe did search_tools→todo→created item). Curation rounds: 74→31 (34K→21K firstIn, $0.0034) → 20 (14K, $0.0029) → 12 (7.3K, $0.0019) → 12-stable (7.3K, $0.0018). | 35-50s | $0.0017-0.0020 | KEEP — pi cheaper than opencode on all 3 tasks ($0.0017-20 vs $0.0020-27), PASS everywhere, stable firstIn. Residual: mcp/subagent_supervisor/web_research forcibly re-added by their own packages; ls/find/grep don't re-activate on this pi build (search_tools restores); gateway LLM latency noise keeps time medians 30-50s. |
 | ref | attribution floor: --no-extensions + allowlist | 25s | $0.0010 | bare-pi floor ≈ opencode; the 30 npm packages (pi-xtodo/pix-ask/pi-experiences/plan-mode/goal/lens...) are the residual surface |
 
 (Log one line per iteration; git history carries the code state — ci-crust commits only, user config leaks to ~/.pi backups.)

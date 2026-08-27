@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { addItem, toggleItem, clearCompleted, remaining, type Item } from "./list";
+import {
+  addItem,
+  toggleItem,
+  clearCompleted,
+  remaining,
+  type Item,
+} from "./list";
 
 const milk: Item = { id: 1, text: "milk", done: false };
 const eggs: Item = { id: 2, text: "eggs", done: true };

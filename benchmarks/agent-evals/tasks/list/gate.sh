@@ -5,7 +5,10 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TRIAL="${1:?usage: gate.sh <trialDir>}"
-cd "$TRIAL" || { echo '{"pass":false,"error":"trial dir missing"}' >gate.json; exit 1; }
+cd "$TRIAL" || {
+  echo '{"pass":false,"error":"trial dir missing"}' >gate.json
+  exit 1
+}
 
 GOLD_SRC="$ME/scaffold/src"
 

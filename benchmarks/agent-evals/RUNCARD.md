@@ -11,13 +11,14 @@ the fixed-overhead from the work). Each harness sees the same skills (pi/opencod
 (inert) MCP surface. Trials stored in `~/code/agent-evals/runs/`.
 
 **Design (v2, 2026-08-27):** 3 tasks × 3 harnesses × 10 runs (90 trials):
+
 - `ttt` — tic-tac-toe (React+Tailwind+Vitest): implement game logic; gate = build + fixed 7-test
   suite + headless-Chrome playability.
 - `cart` — checkout pricing (pure TS): implement `computeOrder` per README (integer cents, tier
   discounts with half-up rounding, 5000¢ free-shipping boundary, heavy surcharge); gate = build +
   fixed 10-test suite (no browser) in `tasks/cart/`.
 - `list` — shopping list (React+Vitest): implement list logic + wire App data-testids; gate = build
-  + fixed 8-test suite + browser (add/toggle/clear/blank-ignore) in `tasks/list/`.
+  - fixed 8-test suite + browser (add/toggle/clear/blank-ignore) in `tasks/list/`.
 Each scaffold ships a STUB that compiles but fails the fixed suite (gate restores the spec and
 checks specIntact). Shared token instrumentation per trial → `metrics.json`:
 input/output/cacheRead/reasoning tokens, total billed cost (catalog rates), firstRequestInput

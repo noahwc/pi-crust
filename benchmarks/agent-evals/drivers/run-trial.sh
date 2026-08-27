@@ -12,10 +12,25 @@ CAP="${TRIAL_TIMEOUT:-1800}"                    # seconds; hard cap per trial
 RESULTS="${AGENT_EVALS_RESULTS:-$ROOT/results}" # override to /tmp to escape the observing pi session's write-time format/autofix
 
 case "$TASK" in
-  ttt)  SCAFFOLD="$ROOT/scaffold";              PROMPT="$ROOT/prompts/task.md";          GATE="$ROOT/drivers/gate.sh" ;;
-  cart) SCAFFOLD="$ROOT/tasks/cart/scaffold";   PROMPT="$ROOT/tasks/cart/prompt.md";      GATE="$ROOT/tasks/cart/gate.sh";;
-  list) SCAFFOLD="$ROOT/tasks/list/scaffold";   PROMPT="$ROOT/tasks/list/prompt.md";      GATE="$ROOT/tasks/list/gate.sh";;
-  *)    echo "unknown TASK=$TASK (ttt|cart|list)"; exit 2 ;;
+ttt)
+  SCAFFOLD="$ROOT/scaffold"
+  PROMPT="$ROOT/prompts/task.md"
+  GATE="$ROOT/drivers/gate.sh"
+  ;;
+cart)
+  SCAFFOLD="$ROOT/tasks/cart/scaffold"
+  PROMPT="$ROOT/tasks/cart/prompt.md"
+  GATE="$ROOT/tasks/cart/gate.sh"
+  ;;
+list)
+  SCAFFOLD="$ROOT/tasks/list/scaffold"
+  PROMPT="$ROOT/tasks/list/prompt.md"
+  GATE="$ROOT/tasks/list/gate.sh"
+  ;;
+*)
+  echo "unknown TASK=$TASK (ttt|cart|list)"
+  exit 2
+  ;;
 esac
 POOL="$ROOT/scaffold/node_modules" # shared dep pool (superset for all tasks)
 TRIAL="$RESULTS/$TASK/$HARNESS/run$RUN"

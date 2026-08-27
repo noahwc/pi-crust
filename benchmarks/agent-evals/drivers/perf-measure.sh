@@ -9,7 +9,8 @@ N="${3:-5}"
 R="${AGENT_EVALS_RESULTS:-/tmp/pi-perf}"
 LABEL="${PERF_LABEL:-x}"
 [ "${R}" = "/tmp/pi-perf" ] && R="/tmp/pi-perf-$LABEL"
-rm -rf "$R"; mkdir -p "$R"
+rm -rf "$R"
+mkdir -p "$R"
 for i in $(seq 1 "$N"); do
   TASK="$TASK" AGENT_EVALS_RESULTS="$R" "$ROOT/drivers/run-trial.sh" "$HARNESS" "$i" >/dev/null 2>&1
   TASK="$TASK" AGENT_EVALS_RESULTS="$R" "$ROOT/drivers/extract-tokens.sh" "$HARNESS" "$R/$TASK/$HARNESS/run$i" >/dev/null 2>&1
