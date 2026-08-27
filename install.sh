@@ -100,11 +100,11 @@ packages=(
 	"$pi_tui_pin"
 
 	# core (Claude Code parity)
-	pi-mcp-adapter@2.27.0                    # MCP server support (41k/wk)
-	pi-web-access@0.25.0                     # web search + URL fetch + video/GitHub/PDF (29k/wk); config in ~/.pi/web-search.json (see below)
-	pi-web-providers@3.5.1                   # async deep research only (web_research) — mapped below; no web_search/web_contents to avoid clashing with pi-web-access (395/wk)
-	pi-subagents@0.56.0                      # task-style isolated subagents — official pi.dev package, 9 builtin agents (27.5k/wk)
-	pi-sandbox@0.6.5                         # OS-level sandboxing with interactive prompts (827/wk)
+	pi-mcp-adapter@2.27.0  # MCP server support (41k/wk)
+	pi-web-access@0.25.0   # web search + URL fetch + video/GitHub/PDF (29k/wk); config in ~/.pi/web-search.json (see below)
+	pi-web-providers@3.5.1 # async deep research only (web_research) — mapped below; no web_search/web_contents to avoid clashing with pi-web-access (395/wk)
+	pi-subagents@0.56.0    # task-style isolated subagents — official pi.dev package, 9 builtin agents (27.5k/wk)
+	pi-sandbox@0.6.5       # OS-level sandboxing with interactive prompts (827/wk)
 	# @xaccefy/pi-xtodo@0.9.4                  # simplified multi-step todo tracking (600/wk) — DISABLED 2026-08-27 (user: rarely used; todo tool removed from surface)
 	@juicesharp/rpiv-ask-user-question@2.7.1 # structured questionnaire UI for ask_user — typed options instead of free-form (43.6k/wk); replaced stale pi-questions (20/wk, no publish since 2026-05)
 	pi-memory@0.4.2                          # persistent memory
@@ -115,8 +115,8 @@ packages=(
 
 	# planning & review
 	# @narumitw/pi-plan-mode@0.55.0 # Codex-like read-only /plan (1.6k/wk) — DISABLED 2026-08-27 (user: rarely used; plan tools removed from surface)
-	@narumitw/pi-goal@0.54.0      # /goal mode with goal_complete/goal_blocked tools (1.2k/wk)
-	pi-slopchop@0.10.1            # diff review with FIX/DISCUSS annotations (721/wk)
+	@narumitw/pi-goal@0.54.0 # /goal mode with goal_complete/goal_blocked tools (1.2k/wk)
+	pi-slopchop@0.10.1       # diff review with FIX/DISCUSS annotations (721/wk)
 
 	# reliability & efficiency
 	pi-lens@4.1.2          # LSP/linter/type-check feedback loop (8.5k/wk)
@@ -132,6 +132,7 @@ packages=(
 	# tool-surface bloat seen with it disabled (bench: ttt 30-35s / $0.0017,
 	# zero bloat runs vs ~1-in-5; benchmarks/agent-evals/EXPERIMENTS.md I12).
 	pi-token-burden@0.6.5 # token usage monitoring (460/mo)
+	pi-cache-optimizer@2.8.6 # prompt/KV cache hit-rate optimizer (jiangge, MIT, zero deps): stable system-prompt ordering, OpenAI-compatible cache-key fallback, proxy-compat warnings, footer cache stats (overlaps pine-of-glass cachemire's footer — disable via env if unused). ADOPTED 2026-08-27 over the vendored opencode-go-cache fork (bench A/B ttt n=5: 30s/$0.0016 vs 35s/$0.0018, zero prefix-bloat runs; the vendored fork stays SHIPPED but DISABLED by default — see settings reconcile)
 	pine-of-glass@0.10.2  # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
 
 	# workflow
@@ -810,16 +811,16 @@ fi
 # pi already loads project-level CLAUDE.md natively. These map the global
 # ~/.claude assets into pi's discovery paths.
 
-# opencode-go-cache: vendored cache fork ships ENABLED by default (this was
-# flipped to a disabled '-' entry during the upstream format-flip bug era; the
-# vendored allowlist fork in extensions/opencode-go-cache.ts replaces it, and
-# bench data shows flat cost + stable prefixes with it on — see
-# benchmarks/agent-evals/EXPERIMENTS.md I12). Reconcile away a stale disable.
+# opencode-go-cache: vendored cache fork ships DISABLED by default as of
+# 2026-08-27 — pi-cache-optimizer (packages pin above) replaced its role on the
+# opencode-go/deepseek route (bench A/B: flat cost, tighter prefix, no bloat
+# runs). Keep the fork available for non-opencode-go routes; enable explicitly
+# by removing the disable entry below.
 json_merge "$HOME/.pi/agent/settings.json" '
   c.extensions ??= [];
-  c.extensions = c.extensions.filter((e) => e !== "-extensions/opencode-go-cache.ts");
+  if (!c.extensions.includes("-extensions/opencode-go-cache.ts")) c.extensions.push("-extensions/opencode-go-cache.ts");
 '
-echo "    opencode-go-cache: enabled by default (vendored allowlist fork)"
+echo "    opencode-go-cache: DISABLED by default (pi-cache-optimizer handles the opencode-go/deepseek route)"
 
 # skills: pi uses the same Agent Skills SKILL.md standard; point it at ~/.claude/skills.
 if [ -d "$HOME/.claude/skills" ]; then

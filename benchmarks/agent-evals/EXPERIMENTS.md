@@ -70,3 +70,16 @@ Removed from the active package set (settings.json + install.sh pins commented/p
 - atlas-vision-mcp → swapped for pi-vision-handoff@0.10.0 (interactive vision-model picker, text hand-off; MIT, zero deps) per user. Prune added.
 
 Audit of overlaps/non-useful (kept): rpiv-ask (the questionnaire), web-access + web-providers (intentional split), fff (frecency fuzzy search ≠ built-in grep), memory/lens/loop-police/subagents/autoresearch core. Flagged but kept pending user: pi-mcp-adapter (no servers configured; forces mcp tool re-add), pi-package-updater (startup notifier), pi-experiences (habits), pi-slopchop, pi-btw, pi-goal, extension-cd.
+
+## pi-cache-optimizer A/B (2026-08-27, I15)
+
+pi-cache-optimizer@2.8.6 (jiangge, MIT, zero deps, active: v2.8.6 4 days old, Pi 0.82+): stable system-prompt ordering, OpenAI-compatible cache-key fallback, proxy-compat warnings + /cache-optimizer fix (models.json only after approval), footer cache stats.
+
+A/B on ttt n=5 (same window):
+| config | time | cost | firstIn med | firstIn range | steps | LLM |
+|---|---|---|---|---|---|---|
+| pi-cache-optimizer only (vendored ext off) | 30s | $0.0016 | 7006 | 6944-7008 (ZERO variance) | 5 | 11.3s |
+| both mechanisms | 30s | $0.0016 | 6996 | 6962-9074 | 5 | 10.7s |
+| current shipped (vendored only) | 35s | $0.0018 | 7140 | 7100-11212 (bloat) | 6 | 15.3s |
+
+Verdict: ADOPT pi-cache-optimizer; DISABLE the vendored opencode-go-cache fork by default (redundant when the optimizer is present; A ≈ B). Payload unchanged (key still pi-ai's 01a044xx shard; optimizer's fallback fires only without one). Note overlaps: footer stats duplicate pine-of-glass cachemire (opt-out via env); prompt rewrite + skill compression may be worth env-controlling if behavior shifts. install.sh pins/reconcile updated (commit pending).
