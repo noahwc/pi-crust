@@ -51,3 +51,13 @@ Hypothesis (user): the gateway replies faster to opencode/dsh than to pi (reques
 Checks that pi plugins could help wall time:
 - PI_CACHE_RETENTION=long: 35s / $0.0018 — neutral (I11, discarded).
 - **opencode-go-cache vendored extension ENABLED (was disabled top-level)**: 30/35s / $0.0017, LLM 10.8-15.0s, **firstIn tight (7.3-7.6K, ZERO bloat runs across both batches vs ~1-in-5 baseline)**, flat cost, PASS 5/5, no stamping errors (I12/I12b). KEPT — shipped as pi-crust default (install.sh reconciles settings; repo fork already carries the model allowlist).
+
+## Turn-reduction round (2026-08-27)
+
+Goal: cut pi's turn count (was 6 vs opencode 4; now 5 after verify-once prompt + cache default). Flow analysis (fresh runs): pi = explore(t1: bash+read) → explore again(t2: read+read) → write → bash verify → final; opencode = read×3 in one step → write → verify → final. The extra turn is a second exploration round.
+
+Attempts to remove it:
+- I13: targeted before_agent_start directive ("gather all files in first round; combine verification into one bash call; no review-only turns") — steps STILL 5, 35s / $0.0018, PASS 5/5. No effect (same as I10's generic directive). The model's exploration pattern is prompt-insensitive on these small tasks.
+- System prompt dump (before_agent_start): 17,235 chars, generic tool guidance, no explicit explore-twice instruction — so nothing trivially removable there; a compact-customPrompt trim is a larger, riskier lever (would change quality).
+
+Plugin assessment (installed set): pi-loop-police (loop SAFETY; no turn reduction), pi-stop (turn CAP — would truncate tasks, not finish them), pine-of-glass cachemire (cache observability — diagnostic), pi-token-burden (monitoring). Would ADD turns: pi-subagents delegation, slopchop review, plan-mode, experiences, pi-xtodo. Conclusion: no pi plugin reduces turn count for this task class without harming completion; the shipped wins (cache ext prefix stability, verify-once prompt) already cut steps 6→5 and stabilized prefixes.
