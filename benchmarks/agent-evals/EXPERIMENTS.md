@@ -43,3 +43,11 @@ Goal: cut pi wall time without raising billed cost. All times are ttt medians (n
 Decision (user): trim the task prompts' mandatory "run npm test and npm run build" to at-most-once verification — cuts ~10–15s of symmetric wall per trial from every harness (gates still enforce correctness). Applied to ttt/cart/list prompts.
 
 Bottom line: pi's residual wall gap to opencode (~35–50s vs 20–30s) is the agent loop's turn structure (+~2 thinking-heavy turns × TTFT/latency at identical billed output), not recoverable prefix/boot/hidden-work waste — pi-crust's recoverable overheads were: the 34K tool surface (fixed), the tool-manager clobber (fixed), extension chrome (curated), and now the prompt-mandated double verification (removed).
+
+## Gateway-speed verification + cache-extension round (2026-08-27)
+
+Hypothesis (user): the gateway replies faster to opencode/dsh than to pi (request-shape effect). Controlled test: same prompt, interleaved direct-curl runs, pi's exact body (prompt_cache_key + prompt_cache_retention=24h + thinking:{type:'enabled'} + reasoning_effort:high + max_tokens:384000) vs opencode's body (reasoning_effort:high only). Results (n=4-8): TTFT 979-1321ms both; totals flipped direction between batches (pi 9.2s vs oc 19.9s in one, pi 19.0s vs oc 14.6s in earlier) — variance dominates, NO systematic gateway favoritism by shape. One real quirk: a custom prompt_cache_key misses the gateway auto-cache on first request (cold prefill once); benign within-run.
+
+Checks that pi plugins could help wall time:
+- PI_CACHE_RETENTION=long: 35s / $0.0018 — neutral (I11, discarded).
+- **opencode-go-cache vendored extension ENABLED (was disabled top-level)**: 30/35s / $0.0017, LLM 10.8-15.0s, **firstIn tight (7.3-7.6K, ZERO bloat runs across both batches vs ~1-in-5 baseline)**, flat cost, PASS 5/5, no stamping errors (I12/I12b). KEPT — shipped as pi-crust default (install.sh reconciles settings; repo fork already carries the model allowlist).

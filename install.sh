@@ -123,9 +123,14 @@ packages=(
 	@ff-labs/pi-fff@0.10.5     # fuzzy file/content search (5.1k/wk)
 	# NOTE: pi-opencode-go-cache is no longer an npm pin — pi-crust vendors a
 	# patched fork as a local extension (extensions/opencode-go-cache.ts, copied
-	# below) with env-tunable mid-conversation breakpoint density (everyN). The
-	# upstream npm package is pruned on re-run via cleanup_paths + the settings
-	# packages prune below.
+	# below) with env-tunable mid-conversation breakpoint density (everyN) and a
+	# model allowlist (deepseek/mimo/qwen/kimi/minimax; others pass through
+	# unchanged — avoids strict-schema 400s). The upstream npm package is
+	# pruned on re-run via cleanup_paths + the settings packages prune below.
+	# It ships ENABLED by default: stable prompt_cache_key breakpoints keep the
+	# request prefix cache-warm (flat cost) and suppress the intermittent
+	# tool-surface bloat seen with it disabled (bench: ttt 30-35s / $0.0017,
+	# zero bloat runs vs ~1-in-5; benchmarks/agent-evals/EXPERIMENTS.md I12).
 	pi-token-burden@0.6.5      # token usage monitoring (460/mo)
 	pine-of-glass@0.10.2       # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
 
@@ -802,6 +807,17 @@ fi
 # ── Claude Code compat shim ────────────────────────────────────────────────
 # pi already loads project-level CLAUDE.md natively. These map the global
 # ~/.claude assets into pi's discovery paths.
+
+# opencode-go-cache: vendored cache fork ships ENABLED by default (this was
+# flipped to a disabled '-' entry during the upstream format-flip bug era; the
+# vendored allowlist fork in extensions/opencode-go-cache.ts replaces it, and
+# bench data shows flat cost + stable prefixes with it on — see
+# benchmarks/agent-evals/EXPERIMENTS.md I12). Reconcile away a stale disable.
+json_merge "$HOME/.pi/agent/settings.json" '
+  c.extensions ??= [];
+  c.extensions = c.extensions.filter((e) => e !== "-extensions/opencode-go-cache.ts");
+'
+echo "    opencode-go-cache: enabled by default (vendored allowlist fork)"
 
 # skills: pi uses the same Agent Skills SKILL.md standard; point it at ~/.claude/skills.
 if [ -d "$HOME/.claude/skills" ]; then
