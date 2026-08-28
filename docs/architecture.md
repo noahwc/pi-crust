@@ -36,7 +36,7 @@ needs. It absorbs what was useful from the deleted `plan.md`.
 | `tool-manager.ts` | `session_start`, `registerTool` | deferred tool loading via `search_tools` — **kept** (see §"Caching shape": cache-preserving `addedToolNames` path) |
 | `local-hardening-toggle.ts` | `session_start`, `model_select` | classifies the active model (local vs cloud heuristic) and advises whether the vendored little-coder interceptors are appropriately on/off for it |
 | `shipped-loaded-check.ts` | `session_start` | boot assertion: probes `~/.pi/agent/extensions/` for the expected local-extension file set, notifies on any missing (the shipped=loaded assertion) |
-| `opencode-go-cache.ts` | `model_select`, `before_provider_request`, `session_shutdown` | prompt caching for every opencode-go request: stamps `prompt_cache_key` + 24h retention + `cache_control` breakpoints (2 system + last tool + fixed mid-conversation every N user/assistant msgs + last msg). Forked from `pi-opencode-go-cache@0.3.1` (MIT, nnocte) with env-tunable `PI_OPENCODE_GO_CACHE_EVERY_N` (default 12) — upstream's "last 2" move each turn and never form a stable cached conversation prefix; fixed everyN breakpoints re-land at the same messages so the prefix up to the most recent one cache-hits across turns. GLM/Zhipu skipped (reject cache_control). Replaces the npm package (pruned on re-run) |
+| *(removed 2026-08-28)* — prompt caching is pi-ai-native (`prompt_cache_key` + retention on openai-completions/responses; `cache_control` on anthropic-messages) plus `pi-cache-optimizer` (stable system-prompt ordering, cache-key fallback). The vendored `opencode-go-cache` fork was redundant and is pruned on re-run |
 
 pi auto-loads every `.ts` under `~/.pi/agent/extensions/` at boot, so #3 and #4
 *are* the mechanism by which pi-crust injects behavior — there is no separate
@@ -79,7 +79,7 @@ dropped).
 | File | What lives here |
 | --- | --- |
 | `~/.pi/agent/npm/package.json` | runtime alignment overrides + direct deps (above) |
-| `~/.pi/agent/settings.json` | disabled heavy tools, skills paths, llama.cpp URL, `subagents` defaults (`defaultModel: opencode-go/deepseek-v4-flash`, `defaultThinking: low`, `defaultExtensions: [opencode-go-cache (vendored fork)]` — the only extension children load) |
+| `~/.pi/agent/settings.json` | disabled heavy tools, skills paths, llama.cpp URL, `subagents` defaults (`defaultModel: opencode-go/deepseek-v4-flash`, `defaultThinking: low`, `defaultExtensions: []` — children launch with `--no-extensions`; caching is pi-ai-native) |
 | `~/.pi/agent/mcp.json` | Figma official MCP (`directTools: false` → proxy-only) |
 | `~/.pi/agent/sandbox.json` | pi-sandbox widened `allowRead` (`~/.nvm`, `~/.gitconfig`, `~/.pi`, project dirs); `allowWrite` covers `.` / `/tmp` / `~/.pi` |
 | `~/.pi/agent/models.json` | static omlx provider removed (the extension owns it) |

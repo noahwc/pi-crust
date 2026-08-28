@@ -9,6 +9,14 @@ phase may change behavior).
 
 ### Changed
 
+- **REMOVED the vendored `opencode-go-cache` extension** (`extensions/opencode-go-cache.ts`
+  - runtime copy + subagent allowlist): fully redundant — pi-ai natively sends
+  `prompt_cache_key` + retention on openai-completions/responses and stamps
+  `cache_control` on anthropic-messages, and `pi-cache-optimizer` covers stable
+  system-prompt ordering + cache-key fallback. `install.sh` now prunes the stale
+  local file and settings entries on re-run; `subagents.defaultExtensions` is
+  `[]` (children ship no extensions).
+
 - **suPi adoption (efficiency round follow-up)**: added `@mrclrchtr/supi-bash-timeout@6.0.0` (auto-fills a 120s bash timeout on LLM-omitted timeouts — prevents headless stalls), swapped the near-dead `pi-token-burden` for `@mrclrchtr/supi-context@6.0.0` (live context/token monitor; its `context_report` agent tool is parked in tool-manager's dormant set so it costs no base prefix), pruned the old npm dir. Both zero/model-token-minimal.
 
 ## [0.5.0] — 2026-08-27

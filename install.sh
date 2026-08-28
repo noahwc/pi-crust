@@ -121,21 +121,19 @@ packages=(
 	# reliability & efficiency
 	pi-lens@4.1.2          # LSP/linter/type-check feedback loop (8.5k/wk)
 	@ff-labs/pi-fff@0.10.5 # fuzzy file/content search (5.1k/wk)
-	# NOTE: pi-opencode-go-cache is no longer an npm pin — pi-crust vendors a
-	# patched fork as a local extension (extensions/opencode-go-cache.ts, copied
-	# below) with env-tunable mid-conversation breakpoint density (everyN) and a
-	# model allowlist (deepseek/mimo/qwen/kimi/minimax; others pass through
-	# unchanged — avoids strict-schema 400s). The upstream npm package is
-	# pruned on re-run via cleanup_paths + the settings packages prune below.
-	# It ships ENABLED by default: stable prompt_cache_key breakpoints keep the
-	# request prefix cache-warm (flat cost) and suppress the intermittent
-	# tool-surface bloat seen with it disabled (bench: ttt 30-35s / $0.0017,
-	# zero bloat runs vs ~1-in-5; benchmarks/agent-evals/EXPERIMENTS.md I12).
-	pi-token-burden@0.6.5    # token usage monitoring (460/mo)
-	pi-cache-optimizer@2.8.6 # prompt/KV cache hit-rate optimizer (jiangge, MIT, zero deps): stable system-prompt ordering, OpenAI-compatible cache-key fallback, proxy-compat warnings, footer cache stats (overlaps pine-of-glass cachemire's footer — disable via env if unused). ADOPTED 2026-08-27 over the vendored opencode-go-cache fork (bench A/B ttt n=5: 30s/$0.0016 vs 35s/$0.0018, zero prefix-bloat runs; the vendored fork stays SHIPPED but DISABLED by default — see settings reconcile)
+	# NOTE: the vendored opencode-go-cache extension was REMOVED 2026-08-28 —
+	# fully redundant. pi-ai natively sends prompt_cache_key + retention on
+	# openai-completions/responses AND stamps cache_control on
+	# anthropic-messages; pi-cache-optimizer (pin below) covers stable-prompt
+	# ordering + cache-key fallback. The fork's everyN breakpoints added
+	# nothing on top. The upstream npm dir + any stale local copy are pruned
+	# via cleanup_paths; subagent children load no cache extension (pi-ai
+	# natives it).
+	pi-token-burden@0.6.5              # token usage monitoring (460/mo)
+	pi-cache-optimizer@2.8.6           # prompt/KV cache hit-rate optimizer (jiangge, MIT, zero deps): stable system-prompt ordering, OpenAI-compatible cache-key fallback, proxy-compat warnings, footer cache stats (overlaps pine-of-glass cachemire's footer — disable via env if unused). ADOPTED 2026-08-27 over the vendored opencode-go-cache fork (bench A/B ttt n=5: 30s/$0.0016 vs 35s/$0.0018, zero prefix-bloat runs; the vendored opencode-go-cache fork was REMOVED 2026-08-28 as redundant — pi-ai natives the keys/retention + anthropic cache_control)
 	@mrclrchtr/supi-bash-timeout@6.0.0 # auto-fills a 120s default timeout on bash calls the LLM omits — prevents headless/daemon stalls (the exact 30-min hang class hit in the bench); configurable via /supi-settings or SuPi config. Zero tools/tokens (tool_call interceptor only).
-	@mrclrchtr/supi-context@6.0.0    # live context-window + token-use monitor (REPLACED pi-token-burden 2026-08-27: near-dead 58/wk vs 4.6k/mo active). TUI footer + one context_report agent tool, PARKED in tool-manager's dormant set so it costs no base prefix (loads via search_tools).
-	pine-of-glass@0.10.2     # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
+	@mrclrchtr/supi-context@6.0.0      # live context-window + token-use monitor (REPLACED pi-token-burden 2026-08-27: near-dead 58/wk vs 4.6k/mo active). TUI footer + one context_report agent tool, PARKED in tool-manager's dormant set so it costs no base prefix (loads via search_tools).
+	pine-of-glass@0.10.2               # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
 
 	# workflow
 	@narumitw/pi-btw@0.55.3          # side questions without polluting history (2.2k/wk)
@@ -146,7 +144,6 @@ packages=(
 	# frontend & design (Figma Config 2026 additions)
 	pi-agent-browser-native@0.5.0 # agent-browser as native tool for UI verification (2.1k/wk)
 	pi-vision-handoff@0.10.0      # vision-bridge for text-only models: pick a vision model, it describes images and hands the text description back (monotykamary, MIT, zero deps) — REPLACED atlas-vision-mcp 2026-08-27 (user swap: interactive picker + model choice instead of fixed bridge; atlas-vision pruned via cleanup_paths/settings)
-	@pi-stef/figma@0.3.5          # Figma REST tools, compact design context (466/wk)
 
 	# ui
 	pi-zentui@0.21.0 # Starship-style statusline + TUI polish (1.5k/wk)
@@ -395,10 +392,11 @@ cleanup_paths=(
 	"$HOME/.pi/agent/npm/node_modules/pi-llama-cpp"                   # pi-llama-cpp (superseded by pi 0.81+ native /llama router support)
 	"$HOME/.pi/agent/npm/node_modules/pi-hermes-memory"               # pi-hermes-memory package (replaced by pi-memory)
 	"$HOME/.pi/agent/npm/node_modules/pi-chrono"                      # pi-chrono package
-	"$HOME/.pi/agent/npm/node_modules/pi-opencode-go-cache"           # upstream npm package (replaced by vendored extensions/opencode-go-cache.ts fork with everyN)
+	"$HOME/.pi/agent/npm/node_modules/pi-opencode-go-cache"           # upstream npm package (fork removed 2026-08-28 — pi-ai natives cache keys/retention + anthropic cache_control)
+	"$HOME/.pi/agent/extensions/opencode-go-cache.ts"                # removed local fork (superseded by pi-ai native + pi-cache-optimizer)
 	"$HOME/.pi/agent/npm/node_modules/pi-questions"                   # stale ask_user questionnaire (replaced by @juicesharp/rpiv-ask-user-question)
 	"$HOME/.pi/agent/npm/node_modules/atlas-vision-mcp"               # replaced by pi-vision-handoff (2026-08-27 user swap)
-	"$HOME/.pi/agent/npm/node_modules/pi-token-burden"               # replaced by @mrclrchtr/supi-context (2026-08-27)
+	"$HOME/.pi/agent/npm/node_modules/pi-token-burden"                # replaced by @mrclrchtr/supi-context (2026-08-27)
 )
 for path in "${cleanup_paths[@]}"; do
 	if [ -e "$path" ]; then
@@ -429,17 +427,10 @@ echo "    figma (official MCP): proxy-only routing (directTools=false)"
 #       low thinking; the builtins' own deliberate levels (scout low, reviewer
 #       high, …) are left untouched. Override per-run with
 #       /run <agent>[model=...:high].
-#   defaultExtensions: [opencode-go-cache] — children do NOT inherit
-#       pi-crust's ~25 ambient extensions (that still holds: this one entry
-#       is the ONLY extension a child loads). The exception is
-#       pi-opencode-go-cache: subagent children launch with --no-extensions
-#       (the empty allowlist sets extensions: []), so without this their
-#       opencode-go requests would miss the fine-grained cache_control
-#       breakpoints + 24h retention the main session gets. The extension
-#       registers zero tools and adds zero input tokens (pure
-#       before_provider_request rewriting, try/catch-safe), so loading it in
-#       children costs nothing while keeping multi-turn workers and review
-#       loops cache-warm.
+#   defaultExtensions: [] — children launch with --no-extensions (the empty
+#       allowlist sets extensions: []), so no extension ships into subagents;
+#       prompt caching comes from pi-ai natively (keys/retention + anthropic
+#       cache_control) + pi-cache-optimizer in the main session.
 # Also prunes stale package entries from the packages array (pi install does
 # not uninstall; the npm dirs are removed via cleanup_paths above, this drops
 # their settings.json registrations).
@@ -448,7 +439,7 @@ json_merge "$HOME/.pi/agent/settings.json" '
     "npm:@tintinweb/pi-subagents",
     "npm:pi-btw@", // standalone pi-btw, replaced by @narumitw/pi-btw
     "npm:pi-llama-cpp", // superseded by pi 0.81+ native /llama (router mode)
-    "npm:pi-opencode-go-cache@", // npm package replaced by vendored local fork (extensions/opencode-go-cache.ts)
+    "npm:pi-opencode-go-cache@", // npm package + vendored fork both removed 2026-08-28 (pi-ai native cache keys + pi-cache-optimizer)
     "npm:pi-questions@", // stale (no publish since 2026-05); replaced by @juicesharp/rpiv-ask-user-question
     "npm:@xynogen/pix-ask@", // stale pi-hypa package — node_modules pruned (see cleanup_paths), settings entry is drift; the structured questionnaire is rpiv-ask-user-question
   ];
@@ -462,20 +453,16 @@ json_merge "$HOME/.pi/agent/settings.json" '
   c.subagents ??= {};
   c.subagents.defaultModel ??= "opencode-go/deepseek-v4-flash";
   c.subagents.defaultThinking ??= "low";
-  // Children load ONLY this extension (all others stay ambient-excluded). The
-  // cache stamper is now a vendored local file (forked from
-  // pi-opencode-go-cache@0.3.1 with everyN mid-conversation breakpoints).
-  const cacheExtLocal = "~/.pi/agent/extensions/opencode-go-cache.ts";
-  const cacheExtNpm = "~/.pi/agent/npm/node_modules/pi-opencode-go-cache/extensions/opencode-go-cache.ts";
-  c.subagents.defaultExtensions ??= [cacheExtLocal];
-  // Migrate any stale npm-path entry from a prior install to the local fork.
-  if (Array.isArray(c.subagents.defaultExtensions)) {
-    c.subagents.defaultExtensions = c.subagents.defaultExtensions.map((p) =>
-      p === cacheExtNpm ? cacheExtLocal : p
-    );
+  // Children load no extensions (the removed cache fork used to be the one
+  // allowlisted child extension; pi-ai now natives prompt-cache keys/retention
+  // and anthropic cache_control, so there is nothing to carry over).
+  c.subagents.defaultExtensions = [];
+  // Drop the stale disable entry for the removed local fork if present.
+  if (Array.isArray(c.extensions)) {
+    c.extensions = c.extensions.filter((e) => e !== "-extensions/opencode-go-cache.ts");
   }
 '
-echo "    pi-subagents: defaultModel=opencode-go/deepseek-v4-flash · defaultThinking=low · defaultExtensions=[vendored opencode-go-cache only] (children get cache stamping, no other extensions); stale @tintinweb/pi-subagents + pi-btw + pi-opencode-go-cache + pi-questions entries pruned"
+echo "    pi-subagents: defaultModel=opencode-go/deepseek-v4-flash · defaultThinking=low · defaultExtensions=[] (children launch with no extensions; pi-ai natives prompt caching); stale @tintinweb/pi-subagents + pi-btw + pi-opencode-go-cache + pi-questions entries pruned"
 
 # pi-subagents compact tool description: the always-on `subagent` tool schema
 # (tool description + safety guidance) is ~7.7k chars in full mode; compact
@@ -569,11 +556,9 @@ cp "$script_dir/extensions/omlx.ts" "$HOME/.pi/agent/extensions/omlx.ts"
 cp "$script_dir/extensions/tool-manager.ts" "$HOME/.pi/agent/extensions/tool-manager.ts"
 cp "$script_dir/extensions/local-hardening-toggle.ts" "$HOME/.pi/agent/extensions/local-hardening-toggle.ts"
 cp "$script_dir/extensions/shipped-loaded-check.ts" "$HOME/.pi/agent/extensions/shipped-loaded-check.ts"
-cp "$script_dir/extensions/opencode-go-cache.ts" "$HOME/.pi/agent/extensions/opencode-go-cache.ts"
 echo "    tool-manager: deferred tool loading installed (manages active tools on session start)"
 echo "    local-hardening-toggle: advises on/off for vendored interceptors per active model"
 echo "    shipped-loaded-check: asserts the expected extension set is present at boot"
-echo "    opencode-go-cache: vendored fork installed (prompt_cache_key + 24h retention + cache_control breakpoints incl. everyN mid-conversation; PI_OPENCODE_GO_CACHE_EVERY_N default 12)"
 # Drop any static omlx provider from models.json (the extension owns it now).
 json_merge "$HOME/.pi/agent/models.json" '
   if (c.providers?.omlx) {
@@ -814,16 +799,6 @@ fi
 # pi already loads project-level CLAUDE.md natively. These map the global
 # ~/.claude assets into pi's discovery paths.
 
-# opencode-go-cache: vendored cache fork ships DISABLED by default as of
-# 2026-08-27 — pi-cache-optimizer (packages pin above) replaced its role on the
-# opencode-go/deepseek route (bench A/B: flat cost, tighter prefix, no bloat
-# runs). Keep the fork available for non-opencode-go routes; enable explicitly
-# by removing the disable entry below.
-json_merge "$HOME/.pi/agent/settings.json" '
-  c.extensions ??= [];
-  if (!c.extensions.includes("-extensions/opencode-go-cache.ts")) c.extensions.push("-extensions/opencode-go-cache.ts");
-'
-echo "    opencode-go-cache: DISABLED by default (pi-cache-optimizer handles the opencode-go/deepseek route)"
 
 # skills: pi uses the same Agent Skills SKILL.md standard; point it at ~/.claude/skills.
 if [ -d "$HOME/.claude/skills" ]; then
