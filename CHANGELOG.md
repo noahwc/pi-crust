@@ -5,6 +5,12 @@ constant in `install.sh` and tagged on git. The format is based on Keep a
 Changelog; this project adheres to Semantic Versioning while pre-1.0 (any
 phase may change behavior).
 
+## [Unreleased] — 2026-08-27
+
+### Changed
+
+- **suPi adoption (efficiency round follow-up)**: added `@mrclrchtr/supi-bash-timeout@6.0.0` (auto-fills a 120s bash timeout on LLM-omitted timeouts — prevents headless stalls), swapped the near-dead `pi-token-burden` for `@mrclrchtr/supi-context@6.0.0` (live context/token monitor; its `context_report` agent tool is parked in tool-manager's dormant set so it costs no base prefix), pruned the old npm dir. Both zero/model-token-minimal.
+
 ## [0.5.0] — 2026-08-27
 
 ### Added

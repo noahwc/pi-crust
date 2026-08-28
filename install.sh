@@ -133,6 +133,8 @@ packages=(
 	# zero bloat runs vs ~1-in-5; benchmarks/agent-evals/EXPERIMENTS.md I12).
 	pi-token-burden@0.6.5    # token usage monitoring (460/mo)
 	pi-cache-optimizer@2.8.6 # prompt/KV cache hit-rate optimizer (jiangge, MIT, zero deps): stable system-prompt ordering, OpenAI-compatible cache-key fallback, proxy-compat warnings, footer cache stats (overlaps pine-of-glass cachemire's footer — disable via env if unused). ADOPTED 2026-08-27 over the vendored opencode-go-cache fork (bench A/B ttt n=5: 30s/$0.0016 vs 35s/$0.0018, zero prefix-bloat runs; the vendored fork stays SHIPPED but DISABLED by default — see settings reconcile)
+	@mrclrchtr/supi-bash-timeout@6.0.0 # auto-fills a 120s default timeout on bash calls the LLM omits — prevents headless/daemon stalls (the exact 30-min hang class hit in the bench); configurable via /supi-settings or SuPi config. Zero tools/tokens (tool_call interceptor only).
+	@mrclrchtr/supi-context@6.0.0    # live context-window + token-use monitor (REPLACED pi-token-burden 2026-08-27: near-dead 58/wk vs 4.6k/mo active). TUI footer + one context_report agent tool, PARKED in tool-manager's dormant set so it costs no base prefix (loads via search_tools).
 	pine-of-glass@0.10.2     # observability TUI (contextimate/traceline/cachemire; meantime off by default) — zero model-token footprint (1.9k/wk)
 
 	# workflow
@@ -396,6 +398,7 @@ cleanup_paths=(
 	"$HOME/.pi/agent/npm/node_modules/pi-opencode-go-cache"           # upstream npm package (replaced by vendored extensions/opencode-go-cache.ts fork with everyN)
 	"$HOME/.pi/agent/npm/node_modules/pi-questions"                   # stale ask_user questionnaire (replaced by @juicesharp/rpiv-ask-user-question)
 	"$HOME/.pi/agent/npm/node_modules/atlas-vision-mcp"               # replaced by pi-vision-handoff (2026-08-27 user swap)
+	"$HOME/.pi/agent/npm/node_modules/pi-token-burden"               # replaced by @mrclrchtr/supi-context (2026-08-27)
 )
 for path in "${cleanup_paths[@]}"; do
 	if [ -e "$path" ]; then

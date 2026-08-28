@@ -119,6 +119,9 @@ const DORMANT_SEARCHABLE = new Set([
   "pi_lens_activate_tools",
   "lsp_diagnostics",
   "lsp_navigation",
+  // supi-context's context_report tool (TUI footer still updates regardless;
+  // the agent tool loads on demand so it costs no base prefix)
+  "context_report",
   "read_enclosing",
   "read_symbol",
   "symbol_search",
