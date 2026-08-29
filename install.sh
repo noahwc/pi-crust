@@ -120,6 +120,7 @@ packages=(
 
 	# reliability & efficiency
 	pi-lens@4.1.2          # LSP/linter/type-check feedback loop (8.5k/wk)
+	pi-smart-compact@9.5.0 # verification-oriented smart compaction — preserves goals/files/decisions/open-loops in the summary, participates when pi's native compact flow starts (paired with the small-context compaction tuning below; 5k/mo)
 	@ff-labs/pi-fff@0.10.5 # fuzzy file/content search (5.1k/wk)
 	# NOTE: the vendored opencode-go-cache extension was REMOVED 2026-08-28 —
 	# fully redundant. pi-ai natively sends prompt_cache_key + retention on
@@ -393,7 +394,7 @@ cleanup_paths=(
 	"$HOME/.pi/agent/npm/node_modules/pi-hermes-memory"               # pi-hermes-memory package (replaced by pi-memory)
 	"$HOME/.pi/agent/npm/node_modules/pi-chrono"                      # pi-chrono package
 	"$HOME/.pi/agent/npm/node_modules/pi-opencode-go-cache"           # upstream npm package (fork removed 2026-08-28 — pi-ai natives cache keys/retention + anthropic cache_control)
-	"$HOME/.pi/agent/extensions/opencode-go-cache.ts"                # removed local fork (superseded by pi-ai native + pi-cache-optimizer)
+	"$HOME/.pi/agent/extensions/opencode-go-cache.ts"                 # removed local fork (superseded by pi-ai native + pi-cache-optimizer)
 	"$HOME/.pi/agent/npm/node_modules/pi-questions"                   # stale ask_user questionnaire (replaced by @juicesharp/rpiv-ask-user-question)
 	"$HOME/.pi/agent/npm/node_modules/atlas-vision-mcp"               # replaced by pi-vision-handoff (2026-08-27 user swap)
 	"$HOME/.pi/agent/npm/node_modules/pi-token-burden"                # replaced by @mrclrchtr/supi-context (2026-08-27)
@@ -464,6 +465,24 @@ json_merge "$HOME/.pi/agent/settings.json" '
 '
 echo "    pi-subagents: defaultModel=opencode-go/deepseek-v4-flash · defaultThinking=low · defaultExtensions=[] (children launch with no extensions; pi-ai natives prompt caching); stale @tintinweb/pi-subagents + pi-btw + pi-opencode-go-cache + pi-questions entries pruned"
 
+# Small-context compaction tuning: pi's defaults (reserveTokens 16384,
+# keepRecentTokens 20000) are self-defeating on a ~32K window. After a compact
+# the kept 20K + system (~8K) + summary (~2-3K) ~= 30K already exceeds the trigger
+# (window - reserve), so pi re-compacts every turn (an endless loop) instead of
+# settling after one pass. Right-sizing keeps the invariant
+#   keepRecent <= window - reserve - (system + summary)
+# so compaction runs once and leaves real output headroom. Global by design (pi
+# has no per-model compaction) so these bias toward the constrained floor; raise
+# keepRecent for large-window local models. Override with PI_CRUST_RESERVE_TOKENS /
+# PI_CRUST_KEEP_RECENT_TOKENS (and PI_CRUST_CONTEXT_WINDOW, see model overrides).
+json_merge "$HOME/.pi/agent/settings.json" '
+  c.compaction ??= {};
+  c.compaction.enabled ??= true;
+  c.compaction.reserveTokens ??= Number.parseInt(process.env.PI_CRUST_RESERVE_TOKENS || "10000", 10) || 10000;
+  c.compaction.keepRecentTokens ??= Number.parseInt(process.env.PI_CRUST_KEEP_RECENT_TOKENS || "6000", 10) || 6000;
+'
+echo "    compaction: reserveTokens=10000 · keepRecentTokens=6000 (32K-safe trigger at window-reserve; override via PI_CRUST_RESERVE_TOKENS/PI_CRUST_KEEP_RECENT_TOKENS)"
+
 # pi-subagents compact tool description: the always-on `subagent` tool schema
 # (tool description + safety guidance) is ~7.7k chars in full mode; compact
 # mode cuts it to ~3.5k — ~4.2k chars saved on every main-session request.
@@ -492,6 +511,32 @@ echo "    pi-subagents: toolDescriptionMode=compact (7.7k → 3.5k chars of alwa
 #       clock + miss warnings are unchanged.
 json_merge "$HOME/.pi/agent/pi-cachemire.json" 'c.turnSummaryMinCalls ??= 3;'
 echo "    pine-of-glass: zero model-token footprint (no tools, no context injection) · cachemire turnSummaryMinCalls=3 (ledger on multi-call turns only) · meantime left off"
+
+# Extension shortcut deconfliction: pi's ExtensionRunner warns on duplicate
+# shortcuts and the LAST registration silently wins, shadowing the other — boot
+# noise at best, a dead keybinding at worst (e.g. pi-sandbox's alt+s toggle or
+# the built-in alt-screen transcript search losing out to an extension). Both
+# conflicts in the stack are resolved config-side, keystroke-preserving the
+# more load-bearing binding and rebinding the other to a free key (verified
+# against the full built-in TUI/app keybinding table + every extension in this
+# stack):
+#   pi-slopchop globalShortcut alt+s → alt+c   (pi-sandbox's alt+s is hard-coded
+#       with no config knob, so the sandbox toggle keeps the key; "c" reads as
+#       comment/critique for the diff-reviewer).
+#   pi-autoresearch fullscreenDashboard ctrl+shift+f → ctrl+shift+d  (restores
+#       the built-in transcript search; "d" for dashboard).
+# Explicit user values survive re-runs (undefined-check, not ??=, so a manual
+# null opt-out for autoresearch is preserved).
+json_merge "$HOME/.pi/agent/extensions/slopchop.json" '
+  if (c.globalShortcut === undefined) c.globalShortcut = "alt+c";
+'
+json_merge "$HOME/.pi/agent/extensions/pi-autoresearch.json" '
+  c.shortcuts ??= {};
+  if (c.shortcuts.fullscreenDashboard === undefined) {
+    c.shortcuts.fullscreenDashboard = "ctrl+shift+d";
+  }
+'
+echo "    shortcut deconflict: pi-slopchop alt+s→alt+c (sandbox toggle keeps alt+s) · pi-autoresearch ctrl+shift+f→ctrl+shift+d (built-in transcript search restored)"
 
 # pi-web-access: configured in ~/.pi/web-search.json (NOT ~/.pi/agent/, per the
 # package's own path resolution). Defaults that fix search depth +
@@ -560,12 +605,159 @@ echo "    tool-manager: deferred tool loading installed (manages active tools on
 echo "    local-hardening-toggle: advises on/off for vendored interceptors per active model"
 echo "    shipped-loaded-check: asserts the expected extension set is present at boot"
 # Drop any static omlx provider from models.json (the extension owns it now).
+# Note: the root schema REQUIRES `providers` (pi-coding-agent ModelsConfigSchema:
+# Type.Object({ providers: Type.Record(...) })) — a fresh file parses to {} and
+# must be molded into {"providers":{}} or pi rejects the whole file at boot
+# (non-fatal, but models.json is then silently ignored, which would also defeat
+# the opencode-go compat override below).
 json_merge "$HOME/.pi/agent/models.json" '
+  c.providers ??= {};
   if (c.providers?.omlx) {
     delete c.providers.omlx;
   }
 '
 echo "    omlx: dynamic model discovery extension installed"
+
+# opencode-go DeepSeek cache/routing compat: the built-in provider's model compat
+# (pi-ai dist/providers/data/opencode-go.json) already carries
+# thinkingFormat/requiresReasoningContentOnAssistantMessages but NOT
+# supportsLongCacheRetention/sendSessionAffinityHeaders — pi-cache-optimizer
+# warns, and worse, the flags cost real cache hits: pi-ai sends
+# prompt_cache_retention:"24h" on openai-completions only when the compat says
+# supportsLongCacheRetention (gated by PI_CACHE_RETENTION=long, exported above)
+# and stamps x-session-affinity/x-client-request-id only when
+# sendSessionAffinityHeaders is set. Provider-level override covers every
+# opencode-go model (deepseek-v4-flash/-pro/vision, minimax-m3) and merges onto
+# the built-in — credentials are never touched (composeApiKeyAuth inherits the
+# built-in auth). ??= keeps any manual override, e.g. sendSessionAffinityHeaders:
+# false if the proxy 403s on custom headers (pi-cache-optimizer treats an
+# explicit false as a valid opt-out).
+json_merge "$HOME/.pi/agent/models.json" '
+  c.providers ??= {};
+  c.providers["opencode-go"] ??= {};
+  c.providers["opencode-go"].compat ??= {};
+  c.providers["opencode-go"].compat.supportsLongCacheRetention ??= true;
+  c.providers["opencode-go"].compat.sendSessionAffinityHeaders ??= true;
+'
+echo "    opencode-go compat: supportsLongCacheRetention + sendSessionAffinityHeaders (24h cache retention + session affinity on deepseek-v4-flash; auth untouched)"
+
+# opencode-go small-context model overrides: the built-in registry overstates each
+# model's window (1M for glm-5.2 / deepseek-v4-flash, 256K for hy3, ...), but the
+# zen/go gateway actually enforces ~32-64K. Pi inherits the inflated window, so
+# auto-compact (window - reserve), silent-overflow detection (usage > window), and
+# the supi-context pressure gauge all under-read — the user hits "Context size has
+# been exceeded" mid-turn with no recovery. modelOverrides correct contextWindow
+# (fixes the compaction trigger, overflow detection, and the gauge) and cap
+# maxTokens so pi stops sending 131K/384K max_tokens / thinking budgets the gateway
+# rejects. Defaults are the safe 32K floor; raise globally with
+# PI_CRUST_CONTEXT_WINDOW=64000 or per model with PI_CRUST_MODEL_CONTEXT_WINDOW_<ID>
+# (id uppercased, non-alnum -> _).
+json_merge "$HOME/.pi/agent/models.json" '
+  c.providers ??= {};
+  c.providers["opencode-go"] ??= {};
+  c.providers["opencode-go"].modelOverrides ??= {};
+  const globalWindow = Number.parseInt(process.env.PI_CRUST_CONTEXT_WINDOW || "32000", 10) || 32000;
+  const globalMax = Number.parseInt(process.env.PI_CRUST_MAX_TOKENS || "12288", 10) || 12288;
+  const ids = ["deepseek-v4-flash","deepseek-v4-flash-vision-exp","deepseek-v4-pro","glm-5.1","glm-5.2","glm-5.3","hy3","kimi-k2.6","kimi-k2.7-code","kimi-k3","minimax-m2.7","minimax-m3","mimo-v2.5","mimo-v2.5-pro","qwen3.6-plus","qwen3.7-plus","qwen3.7-max","qwen3.8-max","longcat-2.0","ox-alpha-free"];
+  for (const id of ids) {
+    const key = "PI_CRUST_MODEL_CONTEXT_WINDOW_" + id.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+    const w = Number.parseInt(process.env[key] || "", 10) || globalWindow;
+    c.providers["opencode-go"].modelOverrides[id] ??= {};
+    c.providers["opencode-go"].modelOverrides[id].contextWindow ??= w;
+    c.providers["opencode-go"].modelOverrides[id].maxTokens ??= globalMax;
+  }
+'
+echo "    opencode-go context: modelOverrides contextWindow=${PI_CRUST_CONTEXT_WINDOW:-32000} · maxTokens=${PI_CRUST_MAX_TOKENS:-12288} (registers overstate ~32K; raise globally or per model via PI_CRUST_MODEL_CONTEXT_WINDOW_<ID>)"
+
+# Overflow-pattern patch for constrained windows: pi's overflow recovery only fires
+# when a provider error matches OVERFLOW_PATTERNS; the zen/go gateway's
+# "Context size has been exceeded" matches none, so a mid-turn request that slips
+# past the (now-correct) threshold is retried a few times then hard-fails instead
+# of compact-and-retry. This inserts a matching pattern into pi's bundled
+# OVERFLOW_PATTERNS (dist/bundle/chunks — self-contained, this is what actually
+# runs). Checksum-guarded + idempotent: only patches the exact pi binary
+# byte-for-byte we verified; any other revision warns and skips rather than
+# corrupting. On a pi upgrade, refresh the PINNED hash (shasum -a 256 of the chunk
+# containing "context[_ ]length[_ ]exceeded").
+pi_dist_dir="$(node -e '
+  const fs = require("fs"), path = require("path");
+  let p = process.argv[1];
+  for (let i = 0; i < 32 && fs.existsSync(p) && fs.lstatSync(p).isSymbolicLink(); i++) {
+    const t = fs.readlinkSync(p);
+    p = t.startsWith("/") ? t : path.resolve(path.dirname(p), t);
+  }
+  process.stdout.write(path.dirname(path.dirname(p)));
+' "$(command -v pi)")"
+overflow_chunk=""
+if [ -d "$pi_dist_dir/bundle/chunks" ]; then
+	overflow_chunk="$(grep -rl 'context\[_ \]length\[_ \]exceeded' "$pi_dist_dir/bundle/chunks" 2>/dev/null | head -n 1)"
+fi
+if [ -z "$overflow_chunk" ]; then
+	echo "    context-overflow patch: pi bundle chunk not found under $pi_dist_dir/bundle/chunks — skipping (pi upgraded?); corrected threshold-compaction still applies"
+elif grep -qF 'context size(?: has been)? exceeded' "$overflow_chunk"; then
+	echo "    context-overflow patch: /context size(?: has been)? exceeded/ already present — idempotent, no-op"
+else
+	chunk_sha="$(shasum -a 256 "$overflow_chunk" | awk '{print $1}')"
+	if [ "$chunk_sha" = "0d162b1014afe5343a86c2606a1c40f5cc3cccf7d739ffd304ba54cac0b1ec50" ]; then
+		cp "$overflow_chunk" "$overflow_chunk.pi-crust.bak"
+		if sed -E -i '' 's|/context\[_ \]length\[_ \]exceeded/i|/context size(?: has been)? exceeded/i,/context[_ ]length[_ ]exceeded/i|' "$overflow_chunk" &&
+			grep -qF 'context size(?: has been)? exceeded' "$overflow_chunk"; then
+			rm -f "$overflow_chunk.pi-crust.bak"
+			echo "    context-overflow patch: added /context size(?: has been)? exceeded/ to pi $pi_version overflow patterns (compact-and-retry on zen/go overflow)"
+		else
+			mv -f "$overflow_chunk.pi-crust.bak" "$overflow_chunk"
+			echo "    context-overflow patch: FAILED — reverted (no change made)"
+		fi
+	else
+		echo "    context-overflow patch: chunk sha256 $chunk_sha != pinned 0d162b10… — pi changed; NOT patching. Update the PINNED hash or file upstream."
+	fi
+
+	# Per-provider small-context model overrides (NOT llama.cpp-only): pi's /llama
+	# router / custom llama.cpp provider builds models from server metadata with
+	#   contextWindow = meta.n_ctx ?? meta.n_ctx_train ?? 128000
+	#   maxTokens     = contextWindow
+	# (pi dist/extensions/llama/provider.js toPiModel) — the same pattern as the
+	# opencode-go registry overstating windows above: anywhere the declared window
+	# diverges from the real one, compaction triggers and overflow detection drift.
+	# On a 32K box that produces two failure modes:
+	#   1. When the server does not report n_ctx in /v1/models meta, pi assumes the
+	#      128000 fallback → auto-compact (window - reserve) never fires at the real
+	#      n_ctx, and the provided request is rejected when it exceeds n_ctx
+	#      ("Context size has been exceeded" — covered by the overflow-pattern patch
+	#      above).
+	#   2. maxTokens = contextWindow, so pi sends max_tokens = n_ctx on every
+	#      request; long generations (thinking / tool-heavy turns) fill the KV cache
+	#      and the server dies MID-generation — compaction cannot prevent that, only
+	#      an output cap can.
+	# Fix: modelOverrides per llama.cpp model id. Applied to every llama.cpp model
+	# id already declared in models.json, plus ids in PI_CRUST_LLAMA_MODEL_IDS
+	# (comma-separated). Knobs:
+	#   PI_CRUST_LLAMA_CONTEXT_WINDOW — declare n_ctx when server meta lacks it.
+	#   PI_CRUST_LLAMA_MAX_TOKENS     — cap output/thinking budget (default 12288,
+	#                                   never above the declared window).
+	if [ -f "$HOME/.pi/agent/models.json" ] && grep -q '"llama.cpp"' "$HOME/.pi/agent/models.json" 2>/dev/null; then
+		json_merge "$HOME/.pi/agent/models.json" '
+  c.providers ??= {};
+  if (c.providers["llama.cpp"]) {
+    const env = process.env;
+    const lw = Number.parseInt(env.PI_CRUST_LLAMA_CONTEXT_WINDOW || "", 10) || 0;
+    const lm = Number.parseInt(env.PI_CRUST_LLAMA_MAX_TOKENS || "12288", 10) || 12288;
+    c.providers["llama.cpp"].modelOverrides ??= {};
+    const ids = new Set((env.PI_CRUST_LLAMA_MODEL_IDS || "").split(",").map((s) => s.trim()).filter(Boolean));
+    for (const m of (c.providers["llama.cpp"].models || [])) ids.add(m.id);
+    for (const id of ids) {
+      const ov = c.providers["llama.cpp"].modelOverrides[id] ??= {};
+      if (lw > 0) ov.contextWindow ??= lw;
+      const win = ov.contextWindow || lw || 128000;
+      ov.maxTokens ??= Math.min(lm, win);
+    }
+  }
+'
+		echo "    per-provider context: modelOverrides capped maxTokens=${PI_CRUST_LLAMA_MAX_TOKENS:-12288} (+ contextWindow when PI_CRUST_LLAMA_CONTEXT_WINDOW set) on declared llama.cpp models; same policy everywhere — see README §small context"
+	else
+		echo "    per-provider context: no llama.cpp provider in models.json — /llama-discovered models cap maxTokens on the box itself (see README §small context)"
+	fi
+fi
 
 # The extension is a silent no-op when OMLX_URL is unset — the #1 reason "no
 # omlx models show up". So if the user already exported OMLX_URL, or an omlx
@@ -798,7 +990,6 @@ fi
 # ── Claude Code compat shim ────────────────────────────────────────────────
 # pi already loads project-level CLAUDE.md natively. These map the global
 # ~/.claude assets into pi's discovery paths.
-
 
 # skills: pi uses the same Agent Skills SKILL.md standard; point it at ~/.claude/skills.
 if [ -d "$HOME/.claude/skills" ]; then

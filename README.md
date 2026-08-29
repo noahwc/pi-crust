@@ -77,7 +77,66 @@ Session-continuity guidance (workflow, not code):
 
 See `docs/architecture.md` §"Caching shape" for the verified dist behavior and the `cache-tool-churn` closure (deferred loading keeps the cache warm; `docs/TRIALS.md` has the live numbers).
 
-## The stack (28 packages)
+### Small / constrained context windows (32K–64K)
+
+pi's model registry can overstate a gateway's real window — the opencode-go `zen/go`
+entries declare up to 1M tokens while the gateway enforces ~32–64K. When pi believes
+the window is huge, auto-compact (`contextWindow - reserveTokens`) and silent-overflow
+detection never fire before the server rejects the request, and a provider overflow
+error that matches no built-in pattern ("Context size has been exceeded") is retried
+then hard-fails instead of compact-and-retry. The installer fixes all three layers
+(idempotent `??=`-merges; cache-safe — the stable prompt prefix from `pi-cache-optimizer`
+is untouched, compaction only rewrites the prefix when it genuinely must):
+
+- **Corrected model metadata** — `models.json` → `providers["opencode-go"].modelOverrides`
+  sets `contextWindow: 32000` (safe floor) and `maxTokens: 12288` per model, so the
+  compaction trigger, overflow detection, and the `/supi-context` gauge agree with
+  reality and pi stops sending 131K/384K `max_tokens`/thinking budgets. Raise for
+  64K models with `PI_CRUST_CONTEXT_WINDOW=64000` (global) or
+  `PI_CRUST_MODEL_CONTEXT_WINDOW_<ID>` (per model; id uppercased, non-alnum → `_`).
+- **Right-sized compaction** — `settings.json` → `compaction` sets
+  `reserveTokens: 10000`, `keepRecentTokens: 6000`. pi's 16K/20K defaults are
+  self-defeating at 32K: post-compact context would already exceed the trigger, so
+  pi would re-compact every turn (a loop). These keep `keepRecent <= window -
+  reserve - (system + summary)` so compaction settles in one pass. Override with
+  `PI_CRUST_RESERVE_TOKENS` / `PI_CRUST_KEEP_RECENT_TOKENS`. Global, so they bias
+  toward the constrained floor — raise `keepRecent` for large-window local models.
+- **Overflow-pattern patch** — inserts `/context size(?: has been)? exceeded/i` into
+  pi's bundled `OVERFLOW_PATTERNS` (checksum-guarded + idempotent against the
+  verified pi binary) so a mid-turn spike triggers pi's built-in compact-and-retry
+  recovery instead of a hard failure.
+
+**Trial verdict (2026-08-29): no continuation/prune plugin adopted.** Benchmarks on flash
+and the llama.cpp box (kat-coder) at 32K showed the config above already survives mid-turn
+compaction 12/12 across both `continuity` tiers; `pi-vigilant`/`pi-context-prune` were parity
+(no measurable gain at n=3) and `pi-continue` aborts on flash (races overflow recovery) — see
+`benchmarks/agent-evals/CONTEXT-BENCH.md`.
+
+**pi-smart-compact** (paired with the above) raises summary fidelity on the tight
+window — it preserves goals/files/decisions/open-loops when pi compacts, so less
+working state is lost. Verify with `/supi-context` (already installed): the gauge
+should now show real pressure, and auto-compact should fire once per fill rather
+than never-then-fail.
+
+**Per-provider small-context policy** (applies to every backend, not just
+llama.cpp): pi's llama.cpp provider trades on server metadata —
+`contextWindow = meta.n_ctx ?? meta.n_ctx_train ?? 128000` and
+`maxTokens = contextWindow` (`toPiModel` in pi's llama extension) — the same
+inflated/unknown-window failure class as the opencode-go registry. On a small
+window that produces two failure modes: (1) when the server doesn't report
+`n_ctx` in `/v1/models` (fallback 128000) auto-compact never fires at the real
+limit, and (2) `max_tokens = n_ctx` — a long thinking/tool-heavy generation
+fills the KV cache and the server dies mid-stream ("Context size has been
+exceeded", which the overflow-pattern patch above converts to compact-and-
+retry). Declare the real window and cap the output budget for your llama.cpp
+models: `PI_CRUST_LLAMA_CONTEXT_WINDOW=32768 PI_CRUST_LLAMA_MAX_TOKENS=12288
+./install.sh` (applied as `models.json`
+`providers["llama.cpp"].modelOverrides` for every model id you already
+declared there, plus any in `PI_CRUST_LLAMA_MODEL_IDS="id1,id2"`). One stack,
+one policy — nothing in pi-crust is llama-only; the same window/compact/output
+tuning is already applied to the opencode-go provider by the installer.
+
+## The stack (29 packages)
 
 ### Core — Claude Code parity
 
@@ -110,6 +169,7 @@ See `docs/architecture.md` §"Caching shape" for the verified dist behavior and 
 | ------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | pi-lens                   | 8.5k  | LSP/linter/type-check feedback loop; chosen over @narumitw/pi-lsp (3k)                                                                                                  |
 | @ff-labs/pi-fff           | 5.1k  | Fuzzy file/content search — fills Claude Code's @-file-mention ergonomics                                                                                               |
+| pi-smart-compact         | 5k    | Verification-oriented smart compaction — preserves goals/files/decisions/open-loops in the summary, participates when pi's native compact flow starts; pairs with the small-context tuning above |
 | pi-token-burden           | 460   | Token usage monitoring — breakdown by package, per-turn and cumulative                                                                                                  |
 | pine-of-glass             | 1.9k  | Observability TUI — contextimate (what fills the context window: sysprompt/AGENTS.md/skill frontmatter/tool schemas/session), traceline (one trace line per tool call), cachemire (cache TTL clock + `/cache` forensics); zero model-token footprint (no tools registered, nothing injected into LLM context); meantime (tempo/pace) ships feature-flagged off |
 

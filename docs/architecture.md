@@ -36,7 +36,7 @@ needs. It absorbs what was useful from the deleted `plan.md`.
 | `tool-manager.ts` | `session_start`, `registerTool` | deferred tool loading via `search_tools` — **kept** (see §"Caching shape": cache-preserving `addedToolNames` path) |
 | `local-hardening-toggle.ts` | `session_start`, `model_select` | classifies the active model (local vs cloud heuristic) and advises whether the vendored little-coder interceptors are appropriately on/off for it |
 | `shipped-loaded-check.ts` | `session_start` | boot assertion: probes `~/.pi/agent/extensions/` for the expected local-extension file set, notifies on any missing (the shipped=loaded assertion) |
-| *(removed 2026-08-28)* — prompt caching is pi-ai-native (`prompt_cache_key` + retention on openai-completions/responses; `cache_control` on anthropic-messages) plus `pi-cache-optimizer` (stable system-prompt ordering, cache-key fallback). The vendored `opencode-go-cache` fork was redundant and is pruned on re-run |
+| ~~opencode-go-cache~~ (removed 2026-08-28) | — | prompt caching is pi-ai-native (`prompt_cache_key` + retention on openai-completions/responses; `cache_control` on anthropic-messages) plus `pi-cache-optimizer` (stable system-prompt ordering, cache-key fallback). The vendored fork was redundant and is pruned on re-run |
 
 pi auto-loads every `.ts` under `~/.pi/agent/extensions/` at boot, so #3 and #4
 *are* the mechanism by which pi-crust injects behavior — there is no separate
@@ -79,13 +79,15 @@ dropped).
 | File | What lives here |
 | --- | --- |
 | `~/.pi/agent/npm/package.json` | runtime alignment overrides + direct deps (above) |
-| `~/.pi/agent/settings.json` | disabled heavy tools, skills paths, llama.cpp URL, `subagents` defaults (`defaultModel: opencode-go/deepseek-v4-flash`, `defaultThinking: low`, `defaultExtensions: []` — children launch with `--no-extensions`; caching is pi-ai-native) |
+| `~/.pi/agent/settings.json` | disabled heavy tools, skills paths, llama.cpp URL, `subagents` defaults (`defaultModel: opencode-go/deepseek-v4-flash`, `defaultThinking: low`, `defaultExtensions: []` — children launch with `--no-extensions`; caching is pi-ai-native); `compaction` right-sized for constrained windows (`reserveTokens: 10000`, `keepRecentTokens: 6000`) |
 | `~/.pi/agent/mcp.json` | Figma official MCP (`directTools: false` → proxy-only) |
 | `~/.pi/agent/sandbox.json` | pi-sandbox widened `allowRead` (`~/.nvm`, `~/.gitconfig`, `~/.pi`, project dirs); `allowWrite` covers `.` / `/tmp` / `~/.pi` |
-| `~/.pi/agent/models.json` | static omlx provider removed (the extension owns it) |
+| `~/.pi/agent/models.json` | static omlx provider removed (the extension owns it); `providers["opencode-go"].compat` sets `supportsLongCacheRetention` + `sendSessionAffinityHeaders` (24h `prompt_cache_retention` + session-affinity headers on DeepSeek models; credentials untouched — auth inherited from the built-in); `providers["opencode-go"].modelOverrides` corrects `contextWindow` (32000 floor) + `maxTokens` (12288) because the built-in registry overstates each model's window (~32K real vs 1M declared) — fixes the compaction trigger, overflow detection, and the `/supi-context` gauge; `providers["llama.cpp"].modelOverrides` (when a llama.cpp provider is declared) caps `maxTokens` and can declare `contextWindow` for local windows the server metadata doesn't report |
 | `~/.pi/agent/extensions/*.ts` | the local + vendored extensions (#3, #4) |
 | `~/.pi/agent/extensions/subagent/config.json` | pi-subagents extension config — `toolDescriptionMode: "compact"` (always-on `subagent` tool schema 7.7k → 3.5k chars) |
 | `~/.pi/agent/pi-cachemire.json` | pine-of-glass cachemire tuning — `turnSummaryMinCalls: 3` (cache ledger only on multi-call turns) |
+| `~/.pi/agent/extensions/slopchop.json` | shortcut deconflict — `globalShortcut: "alt+c"` (pi-sandbox keeps hard-coded `alt+s`; rebind kept on re-run) |
+| `~/.pi/agent/extensions/pi-autoresearch.json` | shortcut deconflict — `shortcuts.fullscreenDashboard: "ctrl+shift+d"` (restores built-in `ctrl+shift+f` transcript search; `null` opt-out preserved) |
 | `~/.pi/agent/pi-meantime.json` | pine-of-glass meantime — deliberately absent (feature-flagged off = zero runtime surface); opt in with `{"enabled":true}` |
 | `~/.pi/agent/agents/pi-crust/auditor.md` | read-only review subagent |
 | `~/.pi/web-search.json` | pi-web-access config (`provider: "all"` fan-out, `summaryModel: opencode-go/deepseek-v4-flash`, `workflow: "auto-summary"`) — note: under `~/.pi/`, NOT `~/.pi/agent/`, per the package's path resolution |

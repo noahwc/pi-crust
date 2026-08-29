@@ -27,13 +27,23 @@ list)
   PROMPT="$ROOT/tasks/list/prompt.md"
   GATE="$ROOT/tasks/list/gate.sh"
   ;;
+continuity)
+  SCAFFOLD="$ROOT/tasks/continuity/scaffold"
+  PROMPT="$ROOT/tasks/continuity/prompt.md"
+  GATE="$ROOT/tasks/continuity/gate.sh"
+  ;;
+continuity-hard)
+  SCAFFOLD="$ROOT/tasks/continuity-hard/scaffold"
+  PROMPT="$ROOT/tasks/continuity-hard/prompt.md"
+  GATE="$ROOT/tasks/continuity-hard/gate.sh"
+  ;;
 *)
-  echo "unknown TASK=$TASK (ttt|cart|list)"
+  echo "unknown TASK=$TASK (ttt|cart|list|continuity|continuity-hard)"
   exit 2
   ;;
 esac
 POOL="$ROOT/scaffold/node_modules" # shared dep pool (superset for all tasks)
-TRIAL="$RESULTS/$TASK/$HARNESS/run$RUN"
+TRIAL="$RESULTS/$TASK/$HARNESS/run$RUN${PI_BENCH_ARM:+-$PI_BENCH_ARM}"
 
 echo "== trial $TASK/$HARNESS/run$RUN starting $(date -u +%FT%TZ)"
 mkdir -p "$TRIAL"

@@ -115,3 +115,56 @@ Translated pi learnings to the other two crusts:
 - Not applied: llm-pi-ai profile cacheRetention (adapter supports it, but dsh cacheRead already ~53K/trial via gateway auto-cache; CACHE_RESEARCH.md already decided against cache_control staging — deferred).
 
 **Gate hardening** (both browser gates, all harnesses): waitUntil networkidle → domcontentloaded + waitForSelector timeout 5s→10s — eliminated the intermittent browser-gate flakes (2 of 10 earlier runs failed only at the gate; reruns PASS).
+
+## Context-continuation round (2026-08-28) — small-window survival
+
+**Hypothesis to falsify** (HN item 49289654): on a ~32K window, a long single-prompt
+tool run hits mid-turn compaction/overflow and dies; "extensions that try to solve
+this — none actually work". Question: do pi-vigilant / pi-continue / pi-context-prune
+beat baseline on the pi-crust stack after the config-layer fix (window caps +
+overflow-pattern patch + reserve 10000/keep 6000)?
+
+- **Method**: `benchmarks/agent-evals` TASK=continuity (4 modules, 36KB reference)
+  and `continuity-hard` (8 modules, 55KB reference). Arms baseline | vigilant |
+  continue | prune, `-e`-loaded, n=3, model `opencode-go/deepseek-v4-flash` (32K
+  declared) and llama box `llama.cpp/kat-coder` (n_ctx 32768 confirmed via
+  `--ctx-size`; meta lacks n_ctx so a 128000 fallback would have broken the window —
+  fixed by per-model modelOverrides).
+- **Cohort 1 (flash, continuity, n=3)**: ALL arms pass 3/3 with ≥1 compaction/run.
+  The config-layer fix alone (overflow-pattern patch → compact-and-retry +
+  queued-tool continuation) already survives the exact "Context size has been
+  exceeded" failure; plugins add nothing at this difficulty. pi-continue **0/3
+  (abort)**: its proof-verified resume races the harness overflow-retry. pi-vigilant
+  fired redundant premature-stop continuations; pi-context-prune kept the tail lean.
+- **Cohort 2 (flash, continuity-hard, first run — gate defect)**: generated
+  gamma test used `.toBe([…])` (reference equality) → unpassable; scaffold lacked
+  tsconfig.json. RefPos signal only: vigilant/prune 3/3, baseline 1/3, continue 0/3
+  (all arms tests 0/3 due to the defect). Defect fixed; cohort rerunning.
+- **Cohort 3 (kat-coder, continuity, n=1→3)**: n=1 all arms pass; **pi-continue
+  works on llama.cpp** (threshold-driven compaction, its designed path) where it
+  aborts on flash (overflow-driven) — the overflow-vs-threshold path is the
+  differentiator. Full n=3 running.
+- **Bench fixes along the way**: `set -u` + empty `EXT_ARGS` was fatal on macOS
+  bash 3.2 (`${EXT_ARGS[@]+...}`); arms need run-dir scoping
+  (`run<N>-<arm>`); gate journal glob is `.pi-session/*.jsonl`; pi-continue writes
+  continuation artifacts to the git root (`.pi/continue/`) — bench hygiene: rm.
+- **Verdict (pending n=3 confirms)**: no-plugin baseline wins where the window is
+  correctly declared + overflow errors are recognized; pi-continue only viable on
+  threshold-driven backends until its overflow-recovery collision is fixed
+  upstream; vigilant/prune add no measurable win at n=3 on these tasks.
+
+## Llama-hard + gateway perf (2026-08-29, follow-up)
+
+- **kat-coder · continuity-hard (8 mod, 55KB ref), n=3**: baseline **2/3**,
+  vigilant 0/3, continue 0/3, prune 1/3. The harder tier on the llama box finally
+  separated the arms — *against* every plugin: baseline is the only arm ≥2/3 on
+  all four cohorts (totals baseline 11/12, vigilant 9/12, continue 2/12, prune
+  10/12). vigilant's redundant continuations (llama.cpp's truncation-prone
+  outputs trip its premature-stop heuristics) burned the window and lost ref-pos;
+  pi-continue's synthesis brief lost task scope (listed only alpha–delta).
+- **Gateway perf A/B (kat-coder, continuity, baseline arm, n=2)**: reserve
+  10000/maxTokens 12288 → 6000/8192 cut compactions 2.5→1.0/run and elapsed
+  ~549→430s (−22%), pass intact. Full playbook: `benchmarks/agent-evals/LLAMA-PERF.md`
+  (KV-reuse invalidation table, levers: stable tool surface on the box — llama.cpp
+  lacks supportsToolSearch so late tool adds re-prefill — single alias, reserve/
+  maxTokens caps, /resume over /fresh).
