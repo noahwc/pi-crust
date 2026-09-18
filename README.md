@@ -20,7 +20,7 @@ Re-run anytime; `pi install` skips what's already installed. Every package is **
 
 The script checks these and exits if missing:
 
-- **pi >= 0.83.0** — `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` (`--ignore-scripts` per pi's supply-chain guidance). The stack is verified against pi 0.83 (TypeBox 1.3.7 runtime, native llama.cpp `/llama` router support since 0.81); `install.sh` refuses to run on older pi. If you have pi under multiple node installs (nvm + homebrew), upgrade the one that wins on `PATH` — `head -1 $(which pi)` is `#!/usr/bin/env node`, so pi runs under your PATH node.
+- **pi >= 0.84.3** — `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` (`--ignore-scripts` per pi's supply-chain guidance). The stack is verified against pi 0.84.3 (TypeBox 1.3.7 runtime, native llama.cpp `/llama` router support since 0.81); `install.sh` refuses to run on older pi. If you have pi under multiple node installs (nvm + homebrew), upgrade the one that wins on `PATH` — `head -1 $(which pi)` is `#!/usr/bin/env node`, so pi runs under your PATH node.
 - **Node.js 22.19+** — pi-experiences' engine floor; the script's config steps also use `node`.
 - **ripgrep** — `brew install ripgrep`. pi's builtin `grep` tool spawns `rg`, and pi-rtk-optimizer groups `rg` results.
 
@@ -37,7 +37,7 @@ The script also applies token-efficiency config defaults:
 
 - **Heavy/Situational tools disabled by default** (`extensions: ["!**"]` in `~/.pi/agent/settings.json`) — `pi-agent-browser-native` (~4k tokens), `atlas-vision-mcp` (~1.7k tokens), `@pi-stef/figma`, and `pi-autoresearch` are disabled by default to save context window. Re-enable them via `pi config` mid-session when needed. *(Note: autonomous lazy-loading via tools like `pi-lazy-extensions` exists, but is currently too new for the pi-crust stack).*
 - **pi-subagents compact tool description** (`~/.pi/agent/extensions/subagent/config.json`) — `toolDescriptionMode: "compact"` cuts the always-on `subagent` tool schema from ~7.7k to ~3.5k chars.
-- **pi-subagents lean delegation defaults** (`subagents` block in `~/.pi/agent/settings.json`) — `defaultModel: "opencode-go/deepseek-v4-flash"` (cheap flash tier for every subagent without its own `model:`), `defaultThinking: "low"` (builtins' own deliberate levels untouched), and `defaultExtensions: [pi-opencode-go-cache]` (children do **not** inherit pi-crust's ~25 ambient extensions — the one allowlisted extension is the cache stamper, which registers zero tools and adds zero input tokens, so subagent requests on opencode-go keep the fine-grained `cache_control` breakpoints the main session gets while everything else stays excluded). Per-run overrides: `/run worker[model=...:high] "..."`.
+- **pi-subagents lean delegation defaults** (`subagents` block in `~/.pi/agent/settings.json`) — `defaultModel: "opencode-go/deepseek-v4-flash"` (cheap flash tier for every subagent without its own `model:`), `defaultThinking: "low"` (builtins' own deliberate levels untouched), and `defaultExtensions: []` (children launch with `--no-extensions` — prompt caching comes from pi-ai natively: `prompt_cache_key` + retention on openai paths and `cache_control` on anthropic-messages, plus main-session `pi-cache-optimizer`). Per-run overrides: `/run worker[model=...:high] "..."`.
 - **pine-of-glass: verified zero model-token cost** — the observability TUI (contextimate/traceline/cachemire) registers no tools and injects nothing into LLM context (cachemire's own docs: "nothing cachemire renders enters LLM context, session entries, or exports"). `/contextimate`, `/cache`, `/pace` are slash commands that cost nothing unless invoked. `meantime` stays off by default (feature-flagged; `{"enabled":true}` in `~/.pi/agent/pi-meantime.json` to opt in). `cachemire` is tuned to print its per-turn ledger only on multi-call turns (`turnSummaryMinCalls: 3` in `~/.pi/agent/pi-cachemire.json`) to cut TUI noise.
 - **Official Figma MCP pinned to proxy-only** (`directTools: false` in `~/.pi/agent/mcp.json`) — @pi-stef/figma is the direct-tool path; the official Dev Mode server stays reachable through the `mcp` proxy tool without registering its ~10 tool schemas alongside.
 - **Dependency install-scripts allowlist** — npm 11+ blocks dependency lifecycle scripts by default; `install.sh` re-allows only the audited set (`pi-memory`, `protobufjs`, `@ast-grep/cli`, `@google/genai`) via `allowScripts` in `~/.pi/agent/npm/package.json`. Each is a verified no-op or binary verifier (audited 2026-08-02) — no postinstall step is load-bearing for the stack.
@@ -56,17 +56,19 @@ Recommended (manual, from the official pi docs):
 - Global conventions live in `~/.pi/agent/AGENTS.md` (pi also walks up parent dirs for `AGENTS.md`/`CLAUDE.md`).
 - Read-only top-level sessions: `alias pi-review='pi --tools read,grep,find,ls'` — no write/edit/bash, safer and leaner for large PR review.
 - Route models per workload: strong model + `--thinking high` for architecture/debugging, cheap model for routine edits (per-run: `/run worker[model=claude-haiku-4-5] "..."`). Subagents already default to `opencode-go/deepseek-v4-flash` at `low` thinking via the installer (see above); bump per-run or with `subagents.agentOverrides.<agent>.model` in settings. Compaction is already on by default (summarizes at the context limit, keeps the last ~20k tokens), so long cheap-model loops don't hit a quality cliff.
-- **OpenCode Go**: after `pi install`, run `/login` → **Use a subscription** → **OpenCode Go** and paste your API key. `pi-opencode-go-cache` then automatically stamps prompt caching on every request — no env vars or `models.json` overrides needed.
+- **OpenCode Go**: after `pi install`, run `/login` → **Use a subscription** → **OpenCode Go** and paste your API key. pi-ai natively stamps prompt caching on every route (`prompt_cache_key` + 24h retention on OpenAI-compatible, `cache_control` on anthropic-messages), and `pi-cache-optimizer` keeps the system prompt stable for maximal prefix hits — no extra config needed.
 
 ### Prompt caching & session continuity
 
 pi-ai stamps `cache_control` on three breakpoints in order: **system prompt → tool definitions → conversation**. A cached prefix is re-read at ≈0.1× base; a cache miss re-pays a write premium on the whole prefix at its current size. So the goal is **prefix size × cache miss rate**, not prefix size alone — a big stable prefix that always cache-hits is cheap.
 
+**Prompt caching is pi-ai-native + optimizer-stabilized.** pi-ai itself sends `prompt_cache_key` + 24h retention on OpenAI-compatible requests (openai-completions/responses) and stamps `cache_control` breakpoints on anthropic-messages. `pi-cache-optimizer@2.8.6` (jiangge, MIT, zero deps) keeps the system prompt ordered stably and provides an OpenAI-compatible cache-key fallback, so the request prefix stays cache-warm (bench: default prefix 34K→7.3K tokens after tool-surface curation; ttt 30s / $0.0016, zero prefix-bloat runs — benchmarks/agent-evals/EXPERIMENTS.md). A previously vendored `opencode-go-cache` fork was removed as redundant — pi-ai natives the keys/retention and `cache_control`.
+
 Cache observability comes from **pine-of-glass cachemire** — a cache TTL clock above the editor, a per-turn ledger (shown on multi-call turns), and `/cache` forensics that names the culprit on a real miss (TTL expiry, compaction, model switch, system-prompt edit, tool-list change). The custom `cache-prefix-audit` / `cache-metrics` extensions were **removed**: cachemire covers both, and its display is TUI-inline rather than popup notifications that steal focus.
 
 Session-continuity guidance (workflow, not code):
 
-- **Subagents stay cache-warm too.** pi-subagents children launch with `--no-extensions`, so without an explicit allowlist their opencode-go requests would miss the `cache_control` breakpoints. The installer's `subagents.defaultExtensions` allowlists exactly one extension — `pi-opencode-go-cache` (zero tools, zero input tokens) — so multi-turn workers and review loops on opencode-go keep the fine-grained breakpoints. Forked-context children (planner/worker/oracle/advisor) still stamp their *own* session key, so their first turn misses the parent's cache — a potential cross-session-key improvement, not yet implemented.
+- **Subagents stay cache-warm natively.** pi-subagents children launch with `--no-extensions`; prompt caching is pi-ai-native (keys/retention + `cache_control`), so nothing extra is allowlisted. Children stamp their own session key, so their first turn misses the parent's cache — a known cross-session-key improvement, not yet implemented.
 
 - **Prefer `/resume` over a fresh session** for related work. `prompt_cache_key` derives from the **sessionId**, so a fresh session is always cold even for the same repo and an identical prefix; `/resume` reuses the key and keeps the warm cache.
 - **Choose your model before the context gets deep.** Switching mid-session (Ctrl+P, `/model`) moves to a different cache namespace — the prefix you'd built is cold from the switch onward. Route by role at session start where possible.
@@ -74,6 +76,65 @@ Session-continuity guidance (workflow, not code):
 - **Tradeoff of `PI_CACHE_RETENTION=long`**: 1 h cache writes cost more than 5 min writes (Anthropic ≈2× vs 1.25× base), so `long` wins on sessions with think-time gaps between turns and loses on rapid-fire short ones. It's on by default; opt out with `PI_CRUST_NO_CACHE_RETENTION=1 ./install.sh`.
 
 See `docs/architecture.md` §"Caching shape" for the verified dist behavior and the `cache-tool-churn` closure (deferred loading keeps the cache warm; `docs/TRIALS.md` has the live numbers).
+
+### Small / constrained context windows (32K–64K)
+
+pi's model registry can overstate a gateway's real window — the opencode-go `zen/go`
+entries declare up to 1M tokens while the gateway enforces ~32–64K. When pi believes
+the window is huge, auto-compact (`contextWindow - reserveTokens`) and silent-overflow
+detection never fire before the server rejects the request, and a provider overflow
+error that matches no built-in pattern ("Context size has been exceeded") is retried
+then hard-fails instead of compact-and-retry. The installer fixes all three layers
+(idempotent `??=`-merges; cache-safe — the stable prompt prefix from `pi-cache-optimizer`
+is untouched, compaction only rewrites the prefix when it genuinely must):
+
+- **Corrected model metadata** — `models.json` → `providers["opencode-go"].modelOverrides`
+  sets `contextWindow: 32000` (safe floor) and `maxTokens: 12288` per model, so the
+  compaction trigger, overflow detection, and the `/supi-context` gauge agree with
+  reality and pi stops sending 131K/384K `max_tokens`/thinking budgets. Raise for
+  64K models with `PI_CRUST_CONTEXT_WINDOW=64000` (global) or
+  `PI_CRUST_MODEL_CONTEXT_WINDOW_<ID>` (per model; id uppercased, non-alnum → `_`).
+- **Right-sized compaction** — `settings.json` → `compaction` sets
+  `reserveTokens: 10000`, `keepRecentTokens: 6000`. pi's 16K/20K defaults are
+  self-defeating at 32K: post-compact context would already exceed the trigger, so
+  pi would re-compact every turn (a loop). These keep `keepRecent <= window -
+  reserve - (system + summary)` so compaction settles in one pass. Override with
+  `PI_CRUST_RESERVE_TOKENS` / `PI_CRUST_KEEP_RECENT_TOKENS`. Global, so they bias
+  toward the constrained floor — raise `keepRecent` for large-window local models.
+- **Overflow-pattern patch** — inserts `/context size(?: has been)? exceeded/i` into
+  pi's bundled `OVERFLOW_PATTERNS` (checksum-guarded + idempotent against the
+  verified pi binary) so a mid-turn spike triggers pi's built-in compact-and-retry
+  recovery instead of a hard failure.
+
+**Trial verdict (2026-08-29): no continuation/prune plugin adopted.** Benchmarks on flash
+and the llama.cpp box (kat-coder) at 32K showed the config above already survives mid-turn
+compaction 12/12 across both `continuity` tiers; `pi-vigilant`/`pi-context-prune` were parity
+(no measurable gain at n=3) and `pi-continue` aborts on flash (races overflow recovery) — see
+`benchmarks/agent-evals/CONTEXT-BENCH.md`.
+
+**pi-smart-compact** (paired with the above) raises summary fidelity on the tight
+window — it preserves goals/files/decisions/open-loops when pi compacts, so less
+working state is lost. Verify with `/supi-context` (already installed): the gauge
+should now show real pressure, and auto-compact should fire once per fill rather
+than never-then-fail.
+
+**Per-provider small-context policy** (applies to every backend, not just
+llama.cpp): pi's llama.cpp provider trades on server metadata —
+`contextWindow = meta.n_ctx ?? meta.n_ctx_train ?? 128000` and
+`maxTokens = contextWindow` (`toPiModel` in pi's llama extension) — the same
+inflated/unknown-window failure class as the opencode-go registry. On a small
+window that produces two failure modes: (1) when the server doesn't report
+`n_ctx` in `/v1/models` (fallback 128000) auto-compact never fires at the real
+limit, and (2) `max_tokens = n_ctx` — a long thinking/tool-heavy generation
+fills the KV cache and the server dies mid-stream ("Context size has been
+exceeded", which the overflow-pattern patch above converts to compact-and-
+retry). Declare the real window and cap the output budget for your llama.cpp
+models: `PI_CRUST_LLAMA_CONTEXT_WINDOW=32768 PI_CRUST_LLAMA_MAX_TOKENS=12288
+./install.sh` (applied as `models.json`
+`providers["llama.cpp"].modelOverrides` for every model id you already
+declared there, plus any in `PI_CRUST_LLAMA_MODEL_IDS="id1,id2"`). One stack,
+one policy — nothing in pi-crust is llama-only; the same window/compact/output
+tuning is already applied to the opencode-go provider by the installer.
 
 ## The stack (29 packages)
 
@@ -84,7 +145,7 @@ See `docs/architecture.md` §"Caching shape" for the verified dist behavior and 
 | pi-mcp-adapter                     | 41k   | MCP server support                                                                                                                                                                                                         |
 | pi-web-access                      | 29k   | Web search + URL fetch                                                                                                                                                                                                     |
 | pi-subagents                        | 27.5k | Task-style isolated subagents — official pi.dev package, 9 builtin agents (scout/researcher/planner/worker/reviewer/context-builder/oracle/delegate/advisor); reinstated over the @tintinweb fork (leaner settings surface, symlink-following agent dir, compact tool description) |
-| pi-questions                       | 600   | Structured questionnaire UI for `ask_user` (replaced `@xynogen/pix-ask`, which is uninstall-listed)                                                                                                                         |
+| @juicesharp/rpiv-ask-user-question | 43.6k | Structured questionnaire for `ask_user` — typed options instead of free-form replies; replaced `pi-questions` (stale, 20/wk)                                                                                                  |
 | pi-sandbox                         | 827   | OS-level sandboxing (Claude Code sandbox equivalent) — prompts alone don't contain an approved command; chosen over pi-landstrip (2.3k, Linux Landlock only)                                                               |
 | @xaccefy/pi-xtodo                  | 600   | Simplified multi-step todo tracking                                                                                                                                                                                        |
 | pi-memory                          | —     | Persistent memory                                                                                                                                                                                                          |
@@ -108,8 +169,7 @@ See `docs/architecture.md` §"Caching shape" for the verified dist behavior and 
 | ------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | pi-lens                   | 8.5k  | LSP/linter/type-check feedback loop; chosen over @narumitw/pi-lsp (3k)                                                                                                  |
 | @ff-labs/pi-fff           | 5.1k  | Fuzzy file/content search — fills Claude Code's @-file-mention ergonomics                                                                                               |
-| pi-opencode-go-provider   | —     | OpenCode Go gateway provider — registers opencode-go models in `/model`; required peer for pi-opencode-go-cache                                                         |
-| pi-opencode-go-cache      | 112   | Prompt caching for OpenCode Go models (deepseek, mimo, kimi, qwen, minimax) — stamps `prompt_cache_key`, 24h retention, and `cache_control` breakpoints; 80–95% input savings on long sessions |
+| pi-smart-compact         | 5k    | Verification-oriented smart compaction — preserves goals/files/decisions/open-loops in the summary, participates when pi's native compact flow starts; pairs with the small-context tuning above |
 | pi-token-burden           | 460   | Token usage monitoring — breakdown by package, per-turn and cumulative                                                                                                  |
 | pine-of-glass             | 1.9k  | Observability TUI — contextimate (what fills the context window: sysprompt/AGENTS.md/skill frontmatter/tool schemas/session), traceline (one trace line per tool call), cachemire (cache TTL clock + `/cache` forensics); zero model-token footprint (no tools registered, nothing injected into LLM context); meantime (tempo/pace) ships feature-flagged off |
 
@@ -133,7 +193,7 @@ See `docs/architecture.md` §"Caching shape" for the verified dist behavior and 
 
 ### Vendored from [little-coder](https://github.com/itayinbarr/little-coder) (Apache-2.0)
 
-These are fetched directly from the upstream GitHub repo at a pinned tag (`v1.12.0` by default; override with `LC_REF=main ./install.sh`) rather than installed as npm packages. Each fetched file is sha256-verified against the pin (an overridden `LC_REF` skips checksums with a printed notice). They are tuned for small local models and add **zero always-on tool schemas**.
+These are fetched directly from the upstream GitHub repo at a pinned tag (`v1.18.0` by default; override with `LC_REF=main ./install.sh`) rather than installed as npm packages. Each fetched file is sha256-verified against the pin (an overridden `LC_REF` skips checksums with a printed notice). They are tuned for small local models and add **zero always-on tool schemas**.
 
 > **Opt-in — off by default.** These interceptors inject "harness intervention" messages and `context-watchdog` can wedge a live session on a mid-run compaction ([oh-my-pi#4786](https://github.com/oh-my-pi/oh-my-pi/issues/4786)) — behaviour that only pays off when driving small local models. Enable with `PI_CRUST_LOCAL_HARDENING=1 ./install.sh`. When it's off, the installer removes any previously-vendored copies (pi auto-loads every `extensions/` subdir at boot, so a stale interceptor would keep firing).
 
@@ -168,4 +228,4 @@ Tool-name strings in `quality-monitor` are sed-patched during fetch from little-
 
 - **pi-zentui vs plan-mode statusline** — @narumitw/pi-plan-mode emits plan state to the statusline; verify zentui renders it.
 - **plan-mode vs extension tools** — plan mode hides extension tools by default while active, including pi-goal, pi-xtodo, and pi-fff tools; use `/plan tools` to re-enable the tools needed for that session.
-- **pi-opencode-go-cache vs `PI_CACHE_RETENTION=long`** — the env var gets you `prompt_cache_retention` and `prompt_cache_key`, but not `cache_control` breakpoints (pi-ai only stamps those when `cacheControlFormat: "anthropic"` is set in model compat, and opencode-go models don't). The extension sets all three knobs for every opencode-go model. They're additive, not conflicting — keep both.
+- **`PI_CACHE_RETENTION=long` vs pi-cache-optimizer** — the env var sets `prompt_cache_retention` globally; pi-cache-optimizer adds stable-prompt ordering + cache-key fallback and is the maintained path (overlaps pine-of-glass cachemire's footer, opt-out via `PI_CACHE_OPTIMIZER_NO_*`).

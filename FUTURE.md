@@ -11,6 +11,29 @@ caching pass, **[Q]** quality guardrails (SlopCodeBench-derived).
 
 ## Open work
 
+### `stale-package-monitoring` **[MAINT]** — replace when a stronger alternative lands
+
+**Why.** The 0.5.0 stale review (npm publish + git activity + dl/wk) found two
+stack packages with no public repo and below the 250 dl/wk selection bar, kept
+only because every alternative is weaker still:
+
+- `pi-stop@1.3.0` — 87 dl/wk, no repo URL, last publish 2026-06-08 (78d).
+  Closest alternative `@agentoom/pi-spending-guard` (29 dl/wk) is less popular
+  and a different function (proactive spend-pause vs kill switch).
+- `pi-token-burden@0.6.5` — 64 dl/wk, no repo URL, last publish 2026-05-17
+  (101d). `@mrclrchtr/supi-context` (328 dl/wk) is above the bar and closer in
+  function but overlaps pine-of-glass contextimate; `token-stats-timer` (1.8k
+  dl/wk) is a lighter statusline/timer that may lack the per-package breakdown.
+
+**What.** Re-evaluate each quarterly (npm publish date + dl/wk + repo push).
+Swap `pi-stop` when a stop-loss/cost-abort package clears 250 dl/wk with a
+public repo. Swap `pi-token-burden` when a per-package token-breakdown package
+clears 250 dl/wk without overlapping pine-of-glass, OR when pine-of-glass
+absorbs the per-package breakdown (then drop pi-token-burden outright).
+**Where.** `install.sh` packages + cleanup_paths + settings prune; README stack
+table.
+**Done when** neither package lingers >6 months without a publish or a swap.
+
 ### `headless-rpc-sandbox` **[CACHE]** — do first (real install bug)
 
 **Why.** Surfaced 2026-07-28 while benchmarking: headless `pi --mode rpc`
@@ -93,22 +116,28 @@ subagent model.
 **Done when** the milestone-gate flow is documented and exercised on a real
 multi-checkpoint session.
 
-### `opencode-go-breakpoint-density` **[CACHE]** — measure before/after with cachemire
+### `opencode-go-breakpoint-density` **[CACHE]** — implementation shipped; measurement remaining
 
 **Why.** `pi-opencode-go-cache` stamps the OpenCode Go gateway with up to 5
-breakpoints (2 system, last 2 messages, last tool). A 40-turn session has no
+breakpoints (2 system, last 2 messages, last tool). A 40-turn session had no
 breakpoint between turn 3 and turn 39: any mid-conversation mutation (tool
-result update, compaction, context edit) invalidates the conversation cache all
-the way back to the system breakpoint. Periodic mid-conversation breakpoints
-(every ~8–16 messages) would bound the damage to a small tail.
-**What.** Vendor a patched copy of the cache-stamper (fetch + checksum, like the
-little-coder block) with an env-tunable `everyN` breakpoint density, then
+result update, compaction, context edit) invalidated the conversation cache all
+the way back to the system breakpoint.
+**What.** **Done:** vendored a patched fork as a local extension
+(`extensions/opencode-go-cache.ts`, replacing the npm package — pruned on
+re-run) with env-tunable `PI_OPENCODE_GO_CACHE_EVERY_N` (default 12; 0 reverts
+to upstream last-2) and `PI_OPENCODE_GO_CACHE_MAX_CONV_BP` (default 5). It
+stamps fixed mid-conversation breakpoints every N user/assistant messages plus
+the last message; fixed breakpoints re-land at the same messages each turn so
+the prefix up to the most recent one cache-hits across turns. **Remaining:**
 measure real cache read/write per turn with pine-of-glass cachemire (`/cache`)
-against the current scheme on a long opencode-go session.
-**Where.** `extensions/` + `install.sh` (vendored cache-stamper replacing the
-package, or a settings-driven override).
+on a long opencode-go session — everyN=12 vs everyN=0 (upstream baseline) — and
+tune the default from the data.
+**Where.** `extensions/opencode-go-cache.ts` + `install.sh` (cp block,
+cleanup_paths, settings.json prune + defaultExtensions migration).
 **Done when** a long-session run shows bounded invalidation (a mid-session edit
-no longer re-writes the full conversation) with no hit-rate regression.
+no longer re-writes the full conversation) with no hit-rate regression, and the
+default everyN is confirmed or adjusted from the measurement.
 
 ### `opencode-go-forked-child-key` **[CACHE]** — low priority
 
@@ -148,17 +177,17 @@ README.
 
 | | |
 | --- | --- |
-| pi | `0.83.0` target — `install.sh` enforces >= 0.83.0 (upgrade the global binary with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent@0.83.0`; FUTURE tracks upstream directly) |
+| pi | `0.84.3` target — `install.sh` enforces >= 0.84.3 (upgrade the global binary with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent@0.84.3`; FUTURE tracks upstream directly) |
 | pi-tui | resolved dynamically to match pi |
 | Node | `22.19+` (pi-experiences engine floor) |
-| Packages | 27, exact-pinned in `install.sh` (incl. `pi-web-providers@3.5.1` for async deep research; excludes the dynamically-resolved `pi-tui` peer; llama.cpp via pi 0.81+ native `/llama`, not a package) |
-| Local extensions | 4 (`omlx`, `tool-manager`, `local-hardening-toggle`, `shipped-loaded-check`) — all in `extensions/` + copied by `install.sh` (cache observability is pine-of-glass cachemire, not a local extension) |
+| Packages | 27, exact-pinned in `install.sh` (incl. `pi-web-providers@3.5.1` for async deep research; excludes the dynamically-resolved `pi-tui` peer; llama.cpp via pi 0.81+ native `/llama`, not a package; `pi-opencode-go-cache` is no longer an npm pin — it's a vendored local extension, see below) |
+| Local extensions | 5 (`omlx`, `tool-manager`, `local-hardening-toggle`, `shipped-loaded-check`, `opencode-go-cache`) — all in `extensions/` + copied by `install.sh` (cache observability is pine-of-glass cachemire, not a local extension) |
 | Web config | `~/.pi/web-search.json` (pi-web-access: provider=all, summaryModel=deepseek-v4-flash, auto-summary) + `~/.pi/agent/web-providers.json` (pi-web-providers: research-only) + shared `~/.pi/agent/.env` (keys; seeded from `env.example`) |
-| Vendored little-coder | 4, pinned `LC_REF=v1.12.0`, off by default (`PI_CRUST_LOCAL_HARDENING=1`) |
+| Vendored little-coder | 4, pinned `LC_REF=v1.18.0`, off by default (`PI_CRUST_LOCAL_HARDENING=1`) |
 | Tests | `extensions/tool-manager.test.mjs` + `tests/installer.smoke.test.mjs` (4/4) |
 | CI | `.github/workflows/ci.yml` (shellcheck + node:test) |
 | LICENSE | MIT; NOTICE credits itayinbarr/little-coder (Apache-2.0 derivative) |
-| Versions | `PI_CRUST_VERSION="0.4.0"` in `install.sh`; see `CHANGELOG.md` |
+| Versions | `PI_CRUST_VERSION="0.5.0"` in `install.sh`; see `CHANGELOG.md` |
 
 ## Explicit non-goals
 
