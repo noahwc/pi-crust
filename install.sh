@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2250,SC2292,SC2312
 # pi-crust — a curated pi.dev harness stack (Claude Code-like usability, pi modularity)
 set -euo pipefail
 PI_CRUST_VERSION="0.5.0" # bump per release; see CHANGELOG.md
@@ -853,11 +854,11 @@ if ! grep -qsF "$pi_env_src" "$omlx_profile" 2>/dev/null; then
 		printf '\n# pi-crust: load shared web-key env file for pi-web-access + pi-web-providers.\n'
 		printf '%s\n' "$pi_env_src"
 	} >>"$omlx_profile"
-	echo "    web keys: ~/.pi/agent/.env created and sourced in $omlx_profile"
+	echo "    web keys: ~/.pi/agent/.env created and sourced in ${omlx_profile}"
 else
-	echo "    web keys: ~/.pi/agent/.env already sourced in $omlx_profile — left as-is"
+	echo "    web keys: ~/.pi/agent/.env already sourced in ${omlx_profile} — left as-is"
 fi
-chmod 600 "$pi_env" 2>/dev/null
+chmod 600 "${pi_env}" 2>/dev/null
 
 # ── Vendored extensions from little-coder (Apache-2.0) ───────────────────────
 # Fetched directly from the upstream repo rather than npm. They harden small
@@ -877,7 +878,7 @@ chmod 600 "$pi_env" 2>/dev/null
 # missing path fails loudly instead of silently shipping a broken/partial set.
 # The tool-name sed transform is checked — it errors if an expected pattern is
 # absent upstream (signal that the patch drifted), rather than silently no-op'ing.
-lc_ext_dir="$HOME/.pi/agent/extensions"
+lc_ext_dir="${HOME}/.pi/agent/extensions"
 lc_dirs=(_shared read-guard output-parser quality-monitor context-watchdog)
 if [ "${PI_CRUST_LOCAL_HARDENING:-0}" = "1" ]; then
 	LC_REF="${LC_REF:-v1.18.0}"
@@ -885,11 +886,11 @@ if [ "${PI_CRUST_LOCAL_HARDENING:-0}" = "1" ]; then
 		echo "    little-coder: LC_REF=$LC_REF overrides the pinned v1.18.0 — checksum verification SKIPPED (you are trusting the ref you named)"
 	fi
 	lc_base="https://raw.githubusercontent.com/itayinbarr/little-coder/${LC_REF}/.pi/extensions"
-	mkdir -p "$lc_ext_dir/_shared" \
-		"$lc_ext_dir/read-guard" \
-		"$lc_ext_dir/output-parser" \
-		"$lc_ext_dir/quality-monitor" \
-		"$lc_ext_dir/context-watchdog"
+	mkdir -p "${lc_ext_dir}/_shared" \
+		"${lc_ext_dir}/read-guard" \
+		"${lc_ext_dir}/output-parser" \
+		"${lc_ext_dir}/quality-monitor" \
+		"${lc_ext_dir}/context-watchdog"
 
 	# Pinned sha256 checksums at v1.18.0 (computed against the tagged release).
 	# When bumping LC_REF: re-compute with `curl -fsSL <url> | shasum -a 256` and
@@ -907,10 +908,10 @@ if [ "${PI_CRUST_LOCAL_HARDENING:-0}" = "1" ]; then
 	echo "==> fetching little-coder extensions @ ${LC_REF}"
 	lc_fetch_failed=0
 	for f in "${!lc_sha256[@]}"; do
-		url="$lc_base/$f"
-		out="$lc_ext_dir/$f"
-		if ! curl -fsSL "$url" -o "$out"; then
-			echo "    little-coder: FAIL fetch $f (network or missing path at $LC_REF)" >&2
+		url="${lc_base}/${f}"
+		out="${lc_ext_dir}/${f}"
+		if ! curl -fsSL "${url}" -o "${out}"; then
+			echo "    little-coder: FAIL fetch ${f} (network or missing path at ${LC_REF})" >&2
 			lc_fetch_failed=1
 			continue
 		fi
@@ -923,7 +924,7 @@ if [ "${PI_CRUST_LOCAL_HARDENING:-0}" = "1" ]; then
 			fi
 		fi
 	done
-	if [ "$lc_fetch_failed" = "1" ]; then
+	if [[ "${lc_fetch_failed}" = "1" ]]; then
 		echo "ERROR: little-coder fetch/checksum verification failed at ${LC_REF} — aborting (set LC_REF to override and skip checksums, or fix the pin)." >&2
 		exit 1
 	fi
@@ -932,33 +933,33 @@ if [ "${PI_CRUST_LOCAL_HARDENING:-0}" = "1" ]; then
 	# messages refer to tools that actually exist in pi-crust. Checked transform:
 	# error if an expected pattern is absent upstream (the patch drifted), rather
 	# than silently no-op'ing and shipping stale Claude tool names.
-	qm="$lc_ext_dir/quality-monitor/quality.ts"
+	qm="${lc_ext_dir}/quality-monitor/quality.ts"
 	for pat in 'Read, Write, Edit, Bash, Glob, Grep' 'WebFetch, WebSearch'; do
-		if ! grep -qF "$pat" "$qm"; then
-			echo "ERROR: little-coder tool-name patch expected pattern not found in quality.ts: '$pat' — upstream drifted at ${LC_REF}; update the patch or pin." >&2
+		if ! grep -qF "${pat}" "${qm}"; then
+			echo "ERROR: little-coder tool-name patch expected pattern not found in quality.ts: '${pat}' — upstream drifted at ${LC_REF}; update the patch or pin." >&2
 			exit 1
 		fi
 	done
 	sed -i.bak \
 		-e 's/Read, Write, Edit, Bash, Glob, Grep/read, write, edit, bash, find, grep/g' \
 		-e 's/WebFetch, WebSearch/web_search, fetch_content/g' \
-		"$qm"
-	rm -f "$qm.bak"
+		"${qm}"
+	rm -f "${qm}.bak"
 	echo "    little-coder: read-guard, output-parser, quality-monitor, context-watchdog vendored + checksum-verified @ ${LC_REF}"
 	# Mark interceptors active so the runtime toggle (local-hardening-toggle.ts)
 	# can advise the user when they switch to a cloud model. Idempotently added
 	# to the same shell profile the other pi-crust exports use.
-	shell_export "$omlx_profile" "PI_CRUST_LOCAL_HARDENING_ACTIVE" "1" \
+	shell_export "${omlx_profile}" "PI_CRUST_LOCAL_HARDENING_ACTIVE" "1" \
 		"pi-crust: marks vendored little-coder interceptors as loaded (consumed by local-hardening-toggle.ts)."
 else
 	lc_removed=0
 	for d in "${lc_dirs[@]}"; do
-		if [ -e "$lc_ext_dir/$d" ]; then
-			rm -rf "$lc_ext_dir/$d"
+		if [[ -e "${lc_ext_dir}/${d}" ]]; then
+			rm -rf "${lc_ext_dir:?}/${d}"
 			lc_removed=1
 		fi
 	done
-	if [ "$lc_removed" = "1" ]; then
+	if [[ "${lc_removed}" = "1" ]]; then
 		echo "    little-coder: removed vendored interceptors (set PI_CRUST_LOCAL_HARDENING=1 to re-enable)"
 	else
 		echo "    little-coder: skipped (set PI_CRUST_LOCAL_HARDENING=1 to enable for small local models)"
@@ -968,9 +969,9 @@ fi
 # auditor: read-only review subagent (Terminal-Bench lesson: fewer tools =
 # sharper tool selection; no bash/edit/write = safe on untrusted diffs).
 # Created only if absent so local edits survive re-runs.
-mkdir -p "$HOME/.pi/agent/agents/pi-crust"
-if [ ! -f "$HOME/.pi/agent/agents/pi-crust/auditor.md" ]; then
-	cat >"$HOME/.pi/agent/agents/pi-crust/auditor.md" <<'EOF'
+mkdir -p "${HOME}/.pi/agent/agents/pi-crust"
+if [[ ! -f "${HOME}/.pi/agent/agents/pi-crust/auditor.md" ]]; then
+	cat >"${HOME}/.pi/agent/agents/pi-crust/auditor.md" <<'EOF'
 ---
 name: auditor
 description: Read-only code reviewer for large PRs, diffs, and codebase audits. Cannot modify files or run commands — safe on untrusted changes. Reports findings with file/line citations.
