@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2250,SC2292,SC2312
 # pi-crust — a curated pi.dev harness stack (Claude Code-like usability, pi modularity)
 set -euo pipefail
 PI_CRUST_VERSION="0.4.0" # bump per release; see CHANGELOG.md
