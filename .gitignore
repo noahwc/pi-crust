@@ -19,3 +19,12 @@ benchmarks/.venv/
 benchmarks/logs/
 benchmarks/results/*
 !benchmarks/results/measure_edit_format_*.json
+
+# Bench-local pi config dir (symlink farm built by drivers/bench-agent-dir.sh)
+benchmarks/agent-evals/.bench-agent-dir/
+# Bench-local npm cache (setup-context-arms.sh; the user-level cache can be
+# root-owned and EPERM on write)
+benchmarks/agent-evals/.bench-npm-cache/
+benchmarks/agent-evals/.bench-npm-install.log
+# Engine A/B run artifacts (AGENT_EVALS_RESULTS=results-engine-ab)
+benchmarks/agent-evals/results-engine-ab/

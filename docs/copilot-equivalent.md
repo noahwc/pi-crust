@@ -40,9 +40,9 @@ Driving goals: **Intelligence · Reliability · Caching · Efficiency**.
 | Deferred / on-demand tool loading | tool-manager (extensions/)      | **Native `tool_search` + deferred tools** + Configure Tools toggle       | ✅ native                 |
 | Loop / hallucination guard        | little-coder (vendored)         | Hooks (Preview) `Stop`-style; backend also guards                        | ⚠️ hook (Preview)         |
 | Side questions                    | @narumitw/pi-btw                | Quick Chat / Inline Chat (⌘I) — separate, discardable                    | ✅ native pattern         |
-| Statusline / TUI polish           | pi-zentui                       | The VS Code UI (native)                                                  | ✅ native                 |
+| Statusline / TUI polish           | pi-open-tui                     | The VS Code UI (native)                                                  | ✅ native                 |
 | Metric-driven experiment loops    | pi-autoresearch                 | Prompt file / custom agent + git; no framework                           | ⚠️ prompt-file            |
-| Update notifier / changelog       | pi-package-updater              | Extension + MCP marketplace auto-updates                                 | ✅ native                 |
+| Update notifier / changelog       | — (dropped 2026-09-19)           | Extension + MCP marketplace auto-updates                                 | ✅ native                 |
 | Browser automation                | pi-agent-browser-native         | Playwright MCP + integrated browser (element → context)                  | ✅ native + MCP           |
 | Screenshot vision                 | atlas-vision-mcp                | Native vision (attach images) + integrated browser                       | ✅ native                 |
 | Figma                             | @pi-stef/figma                  | Figma Dev Mode MCP / Figma VS Code extension                             | ⚠️ MCP/ext                |

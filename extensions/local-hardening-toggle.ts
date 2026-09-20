@@ -1,18 +1,27 @@
-// Local Hardening Toggle — runtime companion to the off-by-default vendored
-// little-coder interceptors (FUTURE.md `runtime-hardening-toggle`).
+// Local Hardening Toggle — runtime companion to the vendored little-coder
+// interceptors (FUTURE.md `runtime-hardening-toggle`).
 //
-// The interceptors (read-guard, output-parser, quality-monitor, context-watchdog)
-// are FROZEN files pi auto-loads at boot — an extension can't retroactively
-// unload them mid-session. So this toggle can't *disable* loaded interceptors.
-// What it CAN do, and does:
+// The vendored set is split into two tiers (2026-09-19, install.sh):
+//   ALWAYS ON — `quality-monitor`, `output-parser`, `checkpoint`, `_shared`.
+//     Model-agnostic: each fires only on a *detected* failure (empty response,
+//     hallucinated tool name, verbatim repeated call, fenced/prose tool call) or
+//     is a silent best-effort file backup. No advisory needed — they are already
+//     correct for every model, so this toggle says nothing about them.
+//   OPT-IN (`PI_CRUST_LOCAL_HARDENING=1`) — `read-guard`, `context-watchdog`.
+//     These inject harness-intervention messages mid-run and context-watchdog
+//     can wedge a live session on mid-run compaction (upstream oh-my-pi#4786).
+//     Only pays off on weak local models, which is what this toggle advises on.
+//
+// The opt-in files are FROZEN once pi auto-loads them at boot — an extension
+// can't retroactively unload them mid-session. So this toggle can't *disable*
+// loaded interceptors. What it CAN do, and does:
 //   1. Auto-detect when a *local* model is active (low contextWindow, or a
 //      provider in the known-local set) and surface a status hint so the user
-//      knows hardening is relevant — prompting them to enable it at install time.
-//   2. Warn when a *cloud* model is active AND interceptors are loaded (the
-//      "installed for local, then switched to cloud" case): the interceptors
-//      inject harness-intervention messages tuned for weak models, which is
-//      noise on a frontier model. The fix is reinstalling without the flag; this
-//      just tells the user.
+//      knows the opt-in tier exists at all.
+//   2. Warn when a *cloud* model is active AND the opt-in tier is loaded (the
+//      "installed for local, then switched to cloud" case): those interceptors
+//      inject corrections tuned for weak models, which is noise on a frontier
+//      model. The fix is reinstalling without the flag; this just tells the user.
 //
 // Toggle at session start only (cache-safe — never moves the prefix mid-session).
 
@@ -89,14 +98,15 @@ function classify(m: Model | undefined): "local" | "cloud" | "unknown" {
 	return "unknown";
 }
 
-// The interceptors live in well-known dirs. Their presence means the user ran
-// install with PI_CRUST_LOCAL_HARDENING=1 (or a stale copy survived — the
+// The opt-in interceptors live in well-known dirs. Their presence means the user
+// ran install with PI_CRUST_LOCAL_HARDENING=1 (or a stale copy survived — the
 // installer removes them when the flag is off, so presence ≈ enabled).
-function interceptorsLoaded(): boolean {
+function optInTierLoaded(): boolean {
 	// We can't fs-read from a structurally-typed extension without node deps,
 	// so infer from an env hint the installer writes when it fetches them.
-	// PI_CRUST_LOCAL_HARDENING_ACTIVE=1 is set by the installer into the user's
-	// shell profile alongside the fetch (see install.sh hardening block).
+	// PI_CRUST_LOCAL_HARDENING_ACTIVE=1 is set (and stripped on a later
+	// hardening-off install) in the user's shell profile alongside the fetch.
+	// The always-on tier sets no hint: it needs no advisory.
 	return (
 		(globalThis as { process?: { env?: Record<string, string | undefined> } })
 			.process?.env?.PI_CRUST_LOCAL_HARDENING_ACTIVE === "1"
@@ -104,21 +114,21 @@ function interceptorsLoaded(): boolean {
 }
 
 function advise(ctx: EventCtx, kind: "local" | "cloud" | "unknown"): void {
-	const loaded = interceptorsLoaded();
+	const loaded = optInTierLoaded();
 	if (kind === "local" && !loaded) {
 		ctx.ui.setStatus(
 			"pi-crust:hardening",
-			"off (local model — consider PI_CRUST_LOCAL_HARDENING=1)",
+			"opt-in tier off (local model — consider PI_CRUST_LOCAL_HARDENING=1)",
 		);
 		return;
 	}
 	if (kind === "cloud" && loaded) {
 		ctx.ui.setStatus(
 			"pi-crust:hardening",
-			"on (cloud model — interceptors are noise; reinstall without the flag)",
+			"opt-in tier on (cloud model — read-guard/context-watchdog are noise; reinstall without the flag)",
 		);
 		ctx.ui.notify(
-			"local-hardening: vendored interceptors are loaded but a cloud model is active — they inject weak-model corrections that are noise here. Re-run install without PI_CRUST_LOCAL_HARDENING=1 to remove them.",
+			"local-hardening: the opt-in interceptors (read-guard, context-watchdog) are loaded but a cloud model is active — they inject weak-model corrections that are noise here. Re-run install without PI_CRUST_LOCAL_HARDENING=1 to remove them. quality-monitor/output-parser/checkpoint are always on and are unaffected.",
 			"warning",
 		);
 		return;

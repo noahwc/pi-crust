@@ -95,7 +95,7 @@ Weekly adoption × last publish for the installed set (data at /tmp/pkgdata.txt)
 - Dead-ish/near-zero: pi-package-updater (24/wk, startup notifier w/ boot cost), extension-cd (26/wk), token-burden (58/wk), experiences (462/wk, all tools dormant), slopchop (537/wk, dormant)
 - Dormant-weight (parked by tool-manager, keep if commands used): btw (8.7k/wk), goal (14.9k/wk /goal mode), figma (230/wk, parked), agent-browser-native (3.5k/wk, parked)
 - Capability-vs-cost: pi-mcp-adapter (179k/wk — ZERO configured servers here; force-re-adds the mcp tool, +~500 tok/request). Re-evaluate when adding MCP servers.
-- Verify-keep: lens, subagents, web-access, rpiv-ask, memory, fff, pine-of-glass, cache-optimizer, loop-police, render-cache, zentui, sandbox, autoresearch, vision-handoff (user swap), pi-stop, web-providers (intentional split w/ web-access).
+- Verify-keep: lens, subagents, web-access, rpiv-ask, memory, fff, pine-of-glass, cache-optimizer, loop-police, render-cache, open-tui, sandbox, autoresearch, vision-handoff (user swap), pi-stop, web-providers (intentional split w/ web-access).
 - Reference: pi.dev docs (extensions#dynamic-tool-loading) + pi list output are the canonical inventory surfaces; tool-manager parking makes most of this set request-inert already.
 
 ## Backport round: opencode-crust + dsh-crust (2026-08-27; I16-I17)

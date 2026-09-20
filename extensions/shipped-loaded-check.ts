@@ -12,8 +12,10 @@
 // anything?").
 //
 // This uses node:fs (built-in, zero deps) to check that every local extension
-// the installer copies is present on disk. The vendored little-coder set is
-// NOT checked here (off by default; advised by local-hardening-toggle.ts).
+// the installer copies is present on disk, plus the ALWAYS-ON vendored
+// little-coder tier (see the two-tier split in install.sh). The opt-in tier
+// (read-guard, context-watchdog) is still deliberately not checked — it is off
+// unless asked for, and local-hardening-toggle.ts advises on it.
 // Pure read-only; runs once at session_start.
 
 /// <reference types="node" />
@@ -43,6 +45,16 @@ const EXPECTED = [
 	"shipped-loaded-check.ts",
 ] as const;
 
+// Always-on vendored little-coder tier: <dir>/<load-bearing file>. A dropped
+// entry here means quality-monitor/output-parser/checkpoint silently stop
+// working, which is exactly the failure class this extension exists to catch.
+const EXPECTED_VENDORED = [
+	"_shared/intervention.ts",
+	"output-parser/index.ts",
+	"quality-monitor/index.ts",
+	"checkpoint/index.ts",
+] as const;
+
 export default function (pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
 		const extDir = join(homedir(), ".pi", "agent", "extensions");
@@ -50,6 +62,15 @@ export default function (pi: ExtensionAPI) {
 		if (missing.length > 0) {
 			ctx.ui.notify(
 				`shipped-loaded-check: missing pi-crust extensions in ${extDir}: ${missing.join(", ")}. Re-run ./install.sh.`,
+				"warning",
+			);
+		}
+		const missingVendored = EXPECTED_VENDORED.filter(
+			(rel) => !existsSync(join(extDir, ...rel.split("/"))),
+		);
+		if (missingVendored.length > 0) {
+			ctx.ui.notify(
+				`shipped-loaded-check: missing always-on vendored little-coder files in ${extDir}: ${missingVendored.join(", ")}. Re-run ./install.sh (a failed fetch or a stale prune leaves the tier silently inert).`,
 				"warning",
 			);
 		}

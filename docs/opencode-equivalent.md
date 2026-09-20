@@ -38,9 +38,9 @@ Driving goals: **Intelligence · Reliability · Caching · Efficiency**.
 | Deferred / on-demand tool loading | tool-manager (extensions/)      | Agent-scoped tools (`tools` per agent); no lazy loader                                       | ⚠️ pattern                 |
 | Loop / hallucination guard        | little-coder (vendored)         | **`doom_loop` native** (blocks at N identical tool calls)                                    | ✅ native                  |
 | Side questions                    | @narumitw/pi-btw                | New session/tab; no pollution-free `/btw` → plugin                                           | ⚠️ workaround              |
-| Statusline / TUI polish           | pi-zentui                       | Built-in TUI + themes                                                                        | ✅ native                  |
+| Statusline / TUI polish           | pi-open-tui                     | Built-in TUI + themes                                                                        | ✅ native                  |
 | Metric-driven experiment loops    | pi-autoresearch                 | Skill/agent + git-tracked state; plugin to orchestrate                                       | ⚠️ skill/plugin            |
-| Update notifier / changelog       | pi-package-updater              | `opencode upgrade`                                                                           | ✅ native                  |
+| Update notifier / changelog       | — (dropped 2026-09-19)           | `opencode upgrade`                                                                           | ✅ native                  |
 | Browser automation                | pi-agent-browser-native         | Playwright MCP                                                                               | ⚠️ MCP                     |
 | Screenshot vision                 | atlas-vision-mcp                | Native image input + Playwright screenshots                                                  | ✅ native                  |
 | Figma                             | @pi-stef/figma                  | Figma Dev Mode MCP                                                                           | ⚠️ MCP                     |

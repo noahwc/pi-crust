@@ -138,3 +138,120 @@ Pass rates, model → task:
 
 Bench hygiene: pi-continue writes continuation artifacts to the *git root* `.pi/continue/` during
 `continue`-arm trials — `rm -rf <repo>/.pi/continue` after any such run (done after each cohort).
+
+## Ecosystem sweep (2026-08-29) — popular/maintained context-family extras
+
+Method: npm registry keyword sweep (343 pi packages) → context/compact/cache/token
+family → weekly-downloads ranking → pi.dev README read for the leaders. What's
+**already** covered in pi-crust: monitoring/visualization (supi-context +
+pine-of-glass), cache forensics + stability (cachemire + pi-cache-optimizer),
+side-tangents (btw), context-isolated subagents (pi-subagents), window correction
+(models.json overrides — this killed the `pi-context-cap` family, now 14–67/wk),
+summary fidelity (pi-smart-compact).
+
+| package | wk | license | mechanism | read |
+| --- | --- | --- | --- | --- |
+| pi-cc-extensions | 4.1k | MIT | UI/theme + `/context` inspector + **@session reference injection** | context inspection is redundant; @session cross-session continuity is novel but not small-window |
+| **@henryqw/pi-auto-compact** | 1.6k | MIT | compact at configurable threshold **with a dedicated fast model**, then **resume the interrupted task**; replaces pi's built-in trigger | the *popular* compact-and-resume — never benched (our arms were young/niche) |
+| @pi-unipi/compactor | 1.6k | MIT | **zero-LLM** deterministic compaction + session continuity (goals/files/commits/blockers) + percent trigger + **recall** of the append-only branch + clamped tool display | compaction-with-no-model-call + artifact-style recall — directly targets the box's "compaction pauses for minutes" |
+| @hypabolic/pi-hypa | 1.7k | **FSL-1.1-ALv2** | deterministic bash-rewrite compression (output compressed in place), context-aware file reads (outline/signatures/pruned), capped recoverable outputs | deterministic noise suppression; license off-brand for pi-crust |
+| **pi-observational-memory** | 1.1k | MIT | cache-friendly **tiered** compaction: observations/reflections fight summary-of-summary drift | the kat-hard baseline 2/3 drift is exactly this problem class |
+| pi-blackhole | 1.1k | — | unified compaction + observational memory | overlaps the above; V=x churn (v3 renames) |
+| **pi-fovea** | 0.9k | MIT | **token-budgeted repo map** (heat diffusion, progressive disclosure) | the third pillar: navigate-with-less instead of prune/compact; author = monotykamary (reliable) |
+| pi-caveman | 1.8k | — | output-token discipline (~75% fewer output tokens) | wall-clock lever on decode-bound llama box; quality unmeasured |
+| pi-context-view / -analyzer / -inspector family | 0.3–1.2k | — | context visualization | redundant with supi-context |
+| @spences10/pi-context | 0.3k | MIT | **SQLite sidecar**: oversized outputs → compact receipts, searchable; claims −68% tokens/cache-read | pi-native artifact-retention pruning (the cache-friendly prune variant we wanted) |
+
+## Notable gaps (candidate next benches)
+
+1. **Popular compact-and-resume is unbenched** — add `@henryqw/pi-auto-compact` as an
+   arm (it replaces pi's trigger + resumes mid-task; beware interplay with
+   pi-smart-compact/pine on `session_before_compact`, and it demands
+   `compaction.enabled=false`).
+2. **Zero-LLM / fast compaction for the box** — `@pi-unipi/compactor` (+
+   observational-memory as the drift-fighter): the llama.cpp compaction pause is a
+   model rewrite; deterministic local compaction is the perf play. Bench on
+   kat-coder: compactions should stop costing minutes. *Partially closed
+   2026-09-19 — `pi-blackhole` is benched on flash (Engine A/B below): 0 summary
+   LLM tokens, parity on pass rate; the kat-coder wall-clock half is still open.*
+3. **Artifact-retention pruning** — `@spences10/pi-context` (SQLite receipts) is the
+   cache-friendly prune variant; our earlier prune arm (pi-context-prune) was the
+   delete-after-summarize flavor. Bench both pruning flavors on flash + kat.
+4. **Token-budgeted navigation** — `pi-fovea` (repo map under budget): the
+   "read less" pillar; budget map vs fff-exploration A/B on continuity-hard.
+5. **Config-level (no plugin): skills catalog** is still fully injected on 32K —
+   tool-manager curates tools; nothing curates skills. Trim/park `~/.claude/skills`
+   per window before reaching for a skills-router package.
+6. **Watchlist** — `pi-hypa` (license + young), `pi-caveman` (quality risk),
+   `pi-context-tree` (native /tree covers), `pi-midrun-compact` (57/wk — the exact
+   user-scenario plugin is *not* popular; skip).
+
+## Engine A/B (2026-09-19) — pi-smart-compact vs pi-native vs pi-blackhole
+
+**Question.** Which compaction engine should the stack ship for a single config that
+has to serve both a 1M-context cloud model and a 32–64K local box?
+
+**Arms** (all on the pi-crust config layer: `reserveTokens=10000`,
+`keepRecentTokens=6000`, overflow-pattern patch, flash declared at 32K via
+`PI_BENCH_CONTEXT_WINDOW=32768`):
+
+| `PI_BENCH_ARM` | stack |
+| --- | --- |
+| `baseline` | as shipped: pi native + `pi-smart-compact` (LLM summary, fail-closed verification) |
+| `pi-native` | same stack with `pi-smart-compact` dropped from a bench agent dir (`drivers/bench-agent-dir.sh`) → pi's own summarizer |
+| `blackhole` | `pi-native` + `pi-blackhole@0.5.5` loaded via `-e`, engine `blackhole`, `memory:false`, window preset curve |
+
+**Method.** `AGENT_EVALS_RESULTS=$PWD/results-engine-ab PI_BENCH_ARMS="baseline pi-native blackhole" ./run-context-bench.sh 3`,
+twice (`TASK=continuity`, `TASK=continuity-hard`). 18 trials, ~25 min.
+
+**Why a bench agent dir.** pi's runner keeps the **last** non-cancel
+`session_before_compact` result and CLI `-e` paths load **before** settings
+`packages` (`mergePaths(cliEnabledExtensions, enabledExtensions)`), so a `-e`
+blackhole would silently lose the hook to the registered smart-compact. The arm
+runs against a symlink farm of `~/.pi/agent` whose `settings.json` drops
+smart-compact — the only difference between arms. Verified live: blackhole's
+`debug.ndjson` reports `threshold: 29491` = `floor(32768 × 0.90)`, i.e. its
+window curve resolves against the declared 32K window.
+
+**Results** (flash, 32K, n=3/arm/tier):
+
+| model/task | baseline | pi-native | blackhole |
+| --- | --- | --- | --- |
+| flash · continuity | **3/3** | 3/3 | **3/3** |
+| flash · continuity-hard | **3/3** | 2/3 | **3/3** |
+| **totals** | **6/6** | 5/6 | **6/6** |
+| compactions/run | 1 | 1 | 1–3 |
+| **summary LLM tokens** (in/out, whole cohort) | 11,023 / 9,160 | 10,535 / 8,367 | **0 / 0** |
+
+**Verdict.** Parity on pass rate at n=3 (the single `pi-native` failure is noise —
+the same tier separated arms at 0/3 vs 3/3 in the 2026-08-28 cohort, so this is a
+weak-tier reading, not a weak-engine reading). The separating axis is **cost, not
+correctness**: every blackhole compaction is `fromHook=true`,
+`details.compactor="blackhole"`, `usage=null` — the summary is free and
+instantaneous, while both LLM engines spend ~1.7k in + ~1.5k out per compaction on
+the same transcripts. On the llama.cpp box that is the difference between a
+compaction pause and none.
+
+**Config that ran** (`<trial>/.pi/pi-blackhole-config.json`):
+`{memory:false, compaction:"auto", compactionEngine:"blackhole", debugLog:true}`
+with the **shipped** `default` preset curve. The shipped pi-crust config differs in
+three ways the A/B did not measure: `memory:true` (worker calls are *additional*
+background traffic — the 0-token result is the compaction itself), the hand-tuned
+`pi-crust` curve (`0.65 @32K → 0.70 @1M`), and `midRunCompaction:"off"` pinned
+explicitly. Two defaults worth knowing before shipping: `midRunCompaction` scaffolds
+to `"off"` (threshold compaction is evaluated at `agent_end` only — mid-turn
+pressure is answered by pi's overflow path, which still routes through the hook),
+and the shipped `default` curve fires at `0.90 × window` on 32K (29,491), i.e.
+*after* pi's own `window − reserveTokens` trigger (22,768), so a local model with a
+large `maxTokens` can overflow before the threshold is reached.
+
+**Reproduce** (results land in `benchmarks/agent-evals/results-engine-ab/`):
+
+```sh
+PI_BENCH_CONTEXT_WINDOW=32768 ./drivers/setup-context-arms.sh
+AGENT_EVALS_RESULTS="$PWD/results-engine-ab" TASK=continuity \
+  PI_BENCH_ARMS="baseline pi-native blackhole" ./run-context-bench.sh 3
+```
+
+**Not yet run:** kat-coder (the box was down), `midRunCompaction: "resume"`, and
+the `memory:true` worker path.

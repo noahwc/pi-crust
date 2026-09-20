@@ -161,15 +161,24 @@ ledger is a behavioral change, not just plumbing).
 vendoring + runtime-hardening-toggle, both shipped). Revisit only if the user
 asks.
 
-### `checkpoint-rewind` **[LC]**
+### `checkpoint-rewind` **[LC]** — half-shipped 2026-09-19, rewind still open
 
 **Why.** Resolve the README "known gap" (no checkpoint since pi-chrono was
 dropped).
-**What.** Evaluate little-coder's `checkpoint` vs. an ecosystem package. Make
-the cold-cache cost of rewinding explicit to the user (rewinding prunes context
-→ new prefix → cold cache), since the user is primed to think in
-prefix × miss-rate terms now.
-**Where.** A new local extension or a pinned npm package, chosen here.
+**Shipped.** little-coder's `checkpoint` is vendored in the **always-on** tier: a
+best-effort pre-edit backup net (`~/.little-coder/checkpoints/<session>/`, first
+write wins, `.absent` sentinel for new files). It is a *recovery* net only — no
+restore command, no conversation state, no pruning — so the README gap was
+narrowed, not closed (now scoped explicitly to rewind).
+**Still open.** Real rewind (restore code + conversation to an earlier turn).
+Vetted, MIT, ranked by dl/wk: `pi-workspace-history` (522) `/undo`+`/redo`+
+`/checkpoint` synced to `/tree` with a dirty guard; `pi-rewind` (320) `/rewind`
+picker + `Esc+Esc` + diff preview + redo stack; `pi-undo-redo` (245) hybrid
+git/non-git. Rejected: `@ayulab/pi-rewind` (GPL-3.0), `better-pi-rewind` (no
+license).
+**When picked up.** Make the cold-cache cost of rewinding explicit to the user
+(rewinding prunes context → new prefix → cold cache), since the user is primed to
+think in prefix × miss-rate terms now.
 **Done when** a rewind mechanism is wired and its cache-cost documented in
 README.
 
@@ -177,13 +186,13 @@ README.
 
 | | |
 | --- | --- |
-| pi | `0.84.3` target — `install.sh` enforces >= 0.84.3 (upgrade the global binary with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent@0.84.3`; FUTURE tracks upstream directly) |
+| pi | `0.86.0` target — `install.sh` enforces >= 0.85.1 (upgrade the global binary with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent@0.86.0`; FUTURE tracks upstream directly) |
 | pi-tui | resolved dynamically to match pi |
 | Node | `22.19+` (pi-experiences engine floor) |
 | Packages | 27, exact-pinned in `install.sh` (incl. `pi-web-providers@3.5.1` for async deep research; excludes the dynamically-resolved `pi-tui` peer; llama.cpp via pi 0.81+ native `/llama`, not a package; `pi-opencode-go-cache` is no longer an npm pin — it's a vendored local extension, see below) |
-| Local extensions | 5 (`omlx`, `tool-manager`, `local-hardening-toggle`, `shipped-loaded-check`, `opencode-go-cache`) — all in `extensions/` + copied by `install.sh` (cache observability is pine-of-glass cachemire, not a local extension) |
+| Local extensions | 4 (`omlx`, `tool-manager`, `local-hardening-toggle`, `shipped-loaded-check`) — all in `extensions/` + copied by `install.sh` (cache observability is pine-of-glass cachemire, not a local extension; the vendored `opencode-go-cache` fork was removed 2026-08-28) |
 | Web config | `~/.pi/web-search.json` (pi-web-access: provider=all, summaryModel=deepseek-v4-flash, auto-summary) + `~/.pi/agent/web-providers.json` (pi-web-providers: research-only) + shared `~/.pi/agent/.env` (keys; seeded from `env.example`) |
-| Vendored little-coder | 4, pinned `LC_REF=v1.18.0`, off by default (`PI_CRUST_LOCAL_HARDENING=1`) |
+| Vendored little-coder | 5 + `_shared`, pinned `LC_REF=v1.20.0`. Always on: `quality-monitor`, `output-parser`, `checkpoint`. Opt-in (`PI_CRUST_LOCAL_HARDENING=1`): `read-guard`, `context-watchdog` |
 | Tests | `extensions/tool-manager.test.mjs` + `tests/installer.smoke.test.mjs` (4/4) |
 | CI | `.github/workflows/ci.yml` (shellcheck + node:test) |
 | LICENSE | MIT; NOTICE credits itayinbarr/little-coder (Apache-2.0 derivative) |
